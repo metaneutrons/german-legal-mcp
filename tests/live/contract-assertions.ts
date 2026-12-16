@@ -48,11 +48,15 @@ const TRANSIENT_NETWORK_CODES = new Set([
 ]);
 
 function isTransientNetworkError(error: unknown): boolean {
-  const candidate = error as { code?: unknown; message?: unknown };
+  if (!(error instanceof Error)) return false;
+  const candidate = error as Error & { code?: unknown; status?: number; response?: unknown };
+  if (candidate.status !== undefined || candidate.response !== undefined) return false;
   const code = typeof candidate.code === 'string' ? candidate.code : undefined;
-  const message = typeof candidate.message === 'string' ? candidate.message : '';
+  // A search reports transport errors as source-prefixed assertion messages.
+  // Never infer a timeout from words in the expected or received document text.
+  const message = candidate.message;
   return (code !== undefined && TRANSIENT_NETWORK_CODES.has(code))
-    || /(?:timed? ?out|timeout|ECONNRESET|EAI_AGAIN|ENETUNREACH)/iu.test(message);
+    || /^(?:de-(?:case-law|legislation):[A-Z]+: )?(?:timeout of \d+ms exceeded|(?:connect |read |getaddrinfo )?(?:ECONNRESET|EAI_AGAIN|ENETUNREACH|ETIMEDOUT)\b)/u.test(message);
 }
 
 /** Retry only transport failures; assertion and HTTP contract failures remain fatal. */

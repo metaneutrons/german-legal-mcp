@@ -36,23 +36,26 @@ export class BremenAdapter implements LegisAdapter {
   readonly states = ['HB'] as const;
 
   async search(_state: string, query: string, limit: number): Promise<SearchResult[]> {
-    const resp = await safeAxiosGet<string>(axios, `${BASE}/sixcms/detail.php`, LEGIS_BREMEN_POLICY, {
+    // The global search also lists press releases and bills under /metainformationen/.
+    // Only the legislation index supplies links to the full legal text.
+    const resp = await safeAxiosGet<string>(axios, `${BASE}/vorschriften-72741`, LEGIS_BREMEN_POLICY, {
       params: {
-        template: '20_search_d',
-        'search[send]': 'true',
-        'search[vt]': query,
+        gsid: 'kogis_tp_berlin01.c.60176.de',
+        _article_id: 72741,
+        fulltext: query,
         max: Math.max(20, limit * 5),
-        lang: 'de',
       },
     });
 
     const $ = load(resp.data);
     const results: RankableSearchResult[] = [];
-    $('h2.inhaltsseiten > a[href*="metainformationen/"]').each((_, el) => {
-      const href = $(el).attr('href')!;
-      const text = $(el).text().trim();
-      if (!text || text.length < 5 || text.includes('Zur Inhaltsseite') || text.includes('zur News')) return;
-      const id = new URL(href, BASE).toString();
+    $('li.search-result-item').each((_, el) => {
+      const href = $(el).find('.links a.more[href*="/metainformationen/"]').first().attr('href');
+      const text = $(el).find('h2').first().text().replace(/\s+/g, ' ').trim();
+      if (!href || !text) return;
+      const url = new URL(href, BASE);
+      if (url.origin !== BASE || !url.pathname.startsWith('/metainformationen/')) return;
+      const id = assertUrl(url.origin + url.pathname);
       if (!results.some((r) => r.id === id)) {
         results.push({
           id,
