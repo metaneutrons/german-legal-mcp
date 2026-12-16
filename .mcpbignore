@@ -4,6 +4,8 @@
 
 # --- Repo sources & tooling — the runtime only needs dist/ ---
 /src/
+/fnox.toml
+/fnox.local.toml
 /.github/
 /.husky/
 /lefthook.yml

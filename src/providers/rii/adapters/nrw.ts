@@ -3,7 +3,6 @@ import * as cheerio from 'cheerio';
 import TurndownService from 'turndown';
 import { HTTP_USER_AGENT } from '../../../config.js';
 import type { DecisionAdapter, DecisionEntry, DecisionPage, DecisionSearchResult } from '../types.js';
-import type { Element } from 'domhandler';
 import { safeAxiosGet, safeAxiosPost } from '../../../shared/network-policy.js';
 import { RII_NRW_DOCUMENT_POLICY, RII_NRW_SEARCH_POLICY } from '../network-policy.js';
 
@@ -46,8 +45,7 @@ function hitValue(text: string, label: NrwHitLabel): string {
   return label === 'ECLI' && value ? `ECLI:${value}` : value;
 }
 
-function parseHit(el: Element, $: cheerio.CheerioAPI): NrwHit {
-  const node = $(el);
+function parseHit(node: ReturnType<cheerio.CheerioAPI>): NrwHit {
   const text = node.text().replace(/\s+/g, ' ').trim();
   return {
     url: node.find('a').attr('href') || '',
@@ -88,7 +86,7 @@ export class NRWDecisionAdapter implements DecisionAdapter {
       headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': HTTP_USER_AGENT },
     });
     const $ = cheerio.load(response.data);
-    const results = $('.einErgebnis').slice(0, limit).map((_, el) => toResult(parseHit(el, $))).get();
+    const results = $('.einErgebnis').slice(0, limit).map((_, el) => toResult(parseHit($(el)))).get();
     const totalHits = parseNrwTotalHits(response.data);
     return { results, ...(totalHits === undefined ? {} : { totalHits }) };
   }
