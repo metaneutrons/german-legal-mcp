@@ -11,6 +11,8 @@ build/
 
 # Environment variables
 .env
+fnox.toml
+fnox.local.toml
 .env.local
 .env.development.local
 .env.test.local

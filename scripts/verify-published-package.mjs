@@ -46,8 +46,8 @@ async function lookupTarballUrl({ fetchImpl, packageJson, registry, token }) {
 }
 
 // `token` authenticates the metadata lookup and the tarball download. The
-// local stable publisher reads it from the Keychain and passes it here, since
-// it never reaches this process's environment.
+// local stable publisher reads it from its environment (fnox) and passes it
+// here explicitly.
 export async function verifyPublishedPackage({
   tarball,
   packageJson,

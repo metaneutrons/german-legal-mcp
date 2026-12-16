@@ -3,7 +3,7 @@ import { mkdtemp, rm, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { handleGetDocument } from './get-document.js';
-import type { NautosClient, DocumentDetail, TocSection } from '../client.js';
+import type { DocumentDetail, TocSection } from '../client.js';
 
 let seq = 0;
 const acCode = (): string => `AC-${process.pid}-${++seq}`;
@@ -21,13 +21,14 @@ function detail(din21Id: string | undefined = 'D1'): DocumentDetail {
   };
 }
 
-function fakeClient(over: Partial<Record<keyof NautosClient, unknown>> = {}): NautosClient {
+type DocumentClient = Parameters<typeof handleGetDocument>[0];
+function fakeClient(over: Partial<DocumentClient> = {}): DocumentClient {
   return {
     getDetail: vi.fn(async () => detail()),
     getToc: vi.fn(async () => TOC),
     getSection: vi.fn(async (_d: string, id: string) => `<p>Body of ${id}</p>`),
     ...over,
-  } as unknown as NautosClient;
+  };
 }
 
 const dirs: string[] = [];

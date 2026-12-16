@@ -1,6 +1,7 @@
 import { saveToFile } from '../../../shared/save-to-file.js';
 import type { TocSection } from '../client.js';
 import type { NautosDataClient } from '../data-client.js';
+type DocumentClient = Pick<NautosDataClient, 'getDetail' | 'getToc' | 'getSection'>;
 import type { ToolResult } from '../../../shared/types.js';
 import * as cache from '../cache.js';
 import { htmlToMarkdown } from '../converter.js';
@@ -37,7 +38,7 @@ function formatToc(sections: TocSection[]): string {
   return lines.join('\n');
 }
 
-async function fetchAndCache(client: NautosDataClient, acCode: string): Promise<cache.CachedDocument> {
+async function fetchAndCache(client: DocumentClient, acCode: string): Promise<cache.CachedDocument> {
   const detail = await client.getDetail(acCode);
   if (!detail.din21Id) throw new Error(`No fulltext available for ${acCode} (format: ${detail.format ?? 'unknown'})`);
   const toc = await client.getToc(detail.din21Id);
@@ -58,7 +59,7 @@ function formatOutline(doc: cache.CachedDocument): string {
   return `${header}\n\n## Inhaltsverzeichnis\n\n${formatToc(doc.toc)}\n\n---\n*Use \`section\` parameter with a section ID (e.g. \`sub-4.1\`) to fetch content.*`;
 }
 
-async function fetchAllSections(client: NautosDataClient, doc: cache.CachedDocument): Promise<string> {
+async function fetchAllSections(client: DocumentClient, doc: cache.CachedDocument): Promise<string> {
   const allIds = flattenSectionIds(doc.toc);
   const parts: string[] = [
     formatOutline(doc).split('## Inhaltsverzeichnis')[0]?.trim() ?? '',
@@ -121,7 +122,7 @@ export function flattenSectionIds(sections: TocSection[]): string[] {
   return ids;
 }
 
-export async function handleGetDocument(client: NautosDataClient, args: Record<string, unknown>): Promise<ToolResult> {
+export async function handleGetDocument(client: DocumentClient, args: Record<string, unknown>): Promise<ToolResult> {
   const { acCode, section, save_path } = args as { acCode: string; section?: string; save_path?: string };
 
   let doc = await cache.get(acCode);
