@@ -49,7 +49,18 @@ export async function searchBayern(query: string, limit: number, page = 1): Prom
       timeout: 15000,
     });
 
-  const $ = load(res.data);
+  // The unfiltered portal ranks statutes and decisions together. Follow the
+  // decision facet before limiting results, even if page one has no decisions.
+  const facet = '/Search/Filter/DOKTYP/rspr';
+  let html = res.data;
+  let $ = load(html);
+  if (page === 1 && $(`a[href="${facet}"]`).length) {
+    const filtered = await safeAxiosGet<string>(axios, BASE_URL + facet, RII_BAYERN_POLICY, {
+      headers: { Cookie: s.cookies }, timeout: 15000,
+    });
+    html = filtered.data;
+    $ = load(html);
+  }
   const results: { title: string; docId: string; subtitle: string }[] = [];
 
   $('a.hltitel, p.hltitel a').each((_, el) => {
@@ -62,7 +73,7 @@ export async function searchBayern(query: string, limit: number, page = 1): Prom
     results.push({ title, docId, subtitle });
   });
 
-  const totalHits = parseBayernTotalHits(res.data);
+  const totalHits = parseBayernTotalHits(html);
   return { results: results.slice(0, limit), ...(totalHits === undefined ? {} : { totalHits }) };
 }
 

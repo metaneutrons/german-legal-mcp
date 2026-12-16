@@ -1,4 +1,5 @@
 import { afterAll, describe, expect, it } from 'vitest';
+import { JPORTAL_STATES } from '../../src/shared/clients/jportal.js';
 import type { LegislationReference } from '../../src/contracts/legal-resource.js';
 import {
   CaseLawClient,
@@ -19,6 +20,7 @@ import {
 } from './contract-assertions.js';
 
 const LIVE = liveEnabled('GLMCP_LIVE_PUBLIC');
+const retrySources = new Set(['BUND', ...JPORTAL_STATES]);
 const caseLaw = new CaseLawClient(createGermanDecisionAdapters());
 const legislation = new LegislationClient(createGermanLegislationAdapters());
 
@@ -53,7 +55,7 @@ describe.skipIf(!LIVE)('German case-law adapters against live sources', () => {
         jurisdiction: source === 'BUND' ? 'DE' : `DE-${source}`,
         minimumContentLength: 80,
       });
-      const { reference, document } = source === 'BUND'
+      const { reference, document } = retrySources.has(source)
         ? await retryTransientUpstream(`${source} case-law`, runContract)
         : await runContract();
 
@@ -87,11 +89,14 @@ describe.skipIf(!LIVE)('German legislation adapters against live sources', () =>
         resourceTypes: ['legislation'],
         limit: 1,
       }, expected);
-      const { reference } = source === 'BUND'
+      const { reference } = retrySources.has(source)
         ? await retryTransientUpstream(`${source} legislation`, runContract)
         : await runContract();
 
-      verifyTableOfContents(await legislation.getTableOfContents(reference));
+      const getToc = () => legislation.getTableOfContents(reference);
+      verifyTableOfContents(retrySources.has(source)
+        ? await retryTransientUpstream(`${source} legislation table of contents`, getToc)
+        : await getToc());
     });
   }
 

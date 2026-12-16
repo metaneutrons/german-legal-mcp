@@ -24,6 +24,7 @@ export const RII_BAYERN_POLICY: NetworkPolicy = {
       /^\/$/,
       /^\/Search$/,
       /^\/Search\/Hitlist$/,
+      /^\/Search\/Filter\/DOKTYP\/rspr$/,
       /^\/Search\/Page\/[1-9]\d*$/,
       /^\/Content\/Document\/[A-Za-z0-9._-]+$/,
     ],

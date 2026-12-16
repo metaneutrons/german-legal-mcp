@@ -44,6 +44,7 @@ export const LEGIS_BREMEN_POLICY: NetworkPolicy = {
   rules: [{
     hostname: 'www.transparenz.bremen.de',
     paths: [
+      /^\/vorschriften-72741$/,
       /^\/sixcms\/detail\.php$/,
       /^\/metainformationen\/[A-Za-z0-9ÄÖÜäöüß._~()%-]+$/,
     ],

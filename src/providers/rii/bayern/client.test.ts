@@ -32,6 +32,30 @@ describe('rii bayern client', () => {
     expect(cfg.headers.Cookie).toBe('sess=1');
   });
 
+  it('filters a statute-only first page before limiting and keeps the decision pager', async () => {
+    const facet = '/Search/Filter/DOKTYP/rspr';
+    const link = `<a href="${facet}">Gerichtsentscheidungen</a>`;
+    mockAxios.post.mockResolvedValue({
+      data: `100 Treffer <a class="hltitel" href="/Content/Document/BayDSG">Gesetz</a>${link}`,
+    });
+    mockAxios.get.mockImplementation(async (url: string) => {
+      if (url.endsWith(facet)) return {
+        data: '4 Treffer in 3 Gerichtsentscheidungen <a class="hltitel" href="/Content/Document/Y-1">First</a>',
+      };
+      if (url.endsWith('/Search/Page/2')) return {
+        data: `${link}<a class="hltitel" href="/Content/Document/Y-2">Second</a>`,
+      };
+      return { data: '<input name="__RequestVerificationToken" value="rvt">', headers: { 'set-cookie': ['sess=1'] } };
+    });
+
+    const first = await searchBayern('Datenschutz', 1);
+    expect(first.totalHits).toBe(3);
+    expect(first.results[0]?.docId).toBe('Y-1');
+    expect(mockAxios.get).toHaveBeenLastCalledWith('https://www.gesetze-bayern.de' + facet,
+      expect.objectContaining({ headers: expect.objectContaining({ Cookie: 'sess=1' }) }));
+    expect((await searchBayern('Datenschutz', 1, 2)).results[0]?.docId).toBe('Y-2');
+  });
+
   it('fetches raw decision HTML by document id', async () => {
     mockAxios.get.mockResolvedValue({ data: '<html>decision</html>' });
     await expect(fetchBayernDecision('Y-300-Z-BECKRS-2020-1')).resolves.toBe('<html>decision</html>');

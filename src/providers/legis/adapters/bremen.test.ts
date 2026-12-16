@@ -10,11 +10,18 @@ beforeEach(() => mockAxios.get.mockReset());
 describe('BremenAdapter', () => {
   it('parses metainformation links into search results', async () => {
     mockAxios.get.mockResolvedValue({
-      data: '<h2 class="inhaltsseiten"><a href="https://www.transparenz.bremen.de/metainformationen/bremisches-informationsfreiheitsgesetz-12345">Bremisches Informationsfreiheitsgesetz</a></h2>',
+      data: `<h2 class="inhaltsseiten"><a href="/metainformationen/entwurf-1">Entwurf eines Gesetzes</a></h2>
+        <li class="search-result-item"><h2>External</h2><div class="links">
+          <a class="more" href="https://example.org/metainformationen/external">External</a></div></li>
+        <li class="search-result-item"><h2><img> Bremisches Informationsfreiheitsgesetz</h2>
+          <div class="links"><a class="more" href="/metainformationen/bremisches-informationsfreiheitsgesetz-12345?asl=bremen203_tpgesetz.c.55340.de&amp;template=20_gp_ifg_meta_detail_d">Vorschrift direkt aufrufen</a></div>
+        </li>`,
     });
 
     const results = await new BremenAdapter().search('HB', 'informationsfreiheit', 10);
 
+    expect(mockAxios.get).toHaveBeenCalledWith('https://www.transparenz.bremen.de/vorschriften-72741',
+      expect.objectContaining({ params: expect.objectContaining({ fulltext: 'informationsfreiheit', _article_id: 72741 }) }));
     expect(results).toEqual([
       {
         id: 'https://www.transparenz.bremen.de/metainformationen/bremisches-informationsfreiheitsgesetz-12345',

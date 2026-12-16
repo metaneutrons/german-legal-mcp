@@ -1,6 +1,6 @@
 {
   "name": "@metaneutrons/german-legal-mcp",
-  "version": "4.3.3",
+  "version": "4.3.4",
   "packageManager": "pnpm@12.29.0",
   "description": "MCP server and typed components for German, Austrian and EU legal research",
   "main": "dist/index.js",
