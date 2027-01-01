@@ -66,6 +66,7 @@ export class LegisProvider implements Provider {
       .map((result, index) => (
         `${index + 1}. **${result.title}**\n`
         + `   - ID: \`${result.id}\`\n`
+        + (result.sections ?? []).map(({ id, title }) => `   - ${title} (ID: \`${id}\`)\n`).join('')
         + `   - ${result.subtitle}${result.date ? ` (${result.date})` : ''}`
       ))
       .join('\n\n');
@@ -113,10 +114,8 @@ export class LegisProvider implements Provider {
     entries = this.filterRange(entries, from, to);
     const lines = entries.map((entry) => {
       const indent = '  '.repeat(entry.depth);
-      if (!entry.num) return `${indent}**${entry.title}**`;
-      return entry.title
-        ? `${indent}${entry.num} ${entry.title}`
-        : `${indent}${entry.num}`;
+      const label = entry.num ? [entry.num, entry.title].filter(Boolean).join(' ') : `**${entry.title}**`;
+      return `${indent}${label}${entry.id ? ` (ID: \`${entry.id}\`)` : ''}`;
     });
     return {
       content: [{

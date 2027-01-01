@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "german-legal-mcp",
   "display_name": "German Legal MCP",
-  "version": "4.3.5",
+  "version": "4.4.0",
   "description": "German, Austrian and EU legal research: legislation, case law, parliamentary materials, preprints and standards — one MCP server; public sources need no subscription credentials.",
   "icon": "icon.png",
   "author": {
@@ -104,11 +104,11 @@
     },
     {
       "name": "legis_get",
-      "description": "Retrieve a specific law/norm from German federal or state legislation. BUND: id is \"law/section\" — law is the lowercase abbreviation (e.g. \"bgb\", \"gg\", \"stgb\"), section is just the number. An optional \"§\", \"Art.\", \"Paragraph\", or \"Para.\" prefix on the section is stripped automatically, so \"bgb/823\", \"bgb/§ 823\", and \"bgb/§823\" are equivalent; use whichever prefix matches the document type (§ for codes, Art. for the Grundgesetz). Not every law is hosted under its plain abbreviation on gesetze-im-internet.de — some reissued laws use a different URL slug. If this returns \"not found\", a subscription provider that resolves abbreviations through its own index may still find it. Länder: id from legis_search results (format varies by state)."
+      "description": "Retrieve a specific law/norm from German federal or state legislation. BUND: id is \"law/section\" — law is the lowercase abbreviation (e.g. \"bgb\", \"gg\", \"stgb\"), section is just the number. An optional \"§\", \"Art.\", \"Paragraph\", or \"Para.\" prefix on the section is stripped automatically, so \"bgb/823\", \"bgb/§ 823\", and \"bgb/§823\" are equivalent; use whichever prefix matches the document type (§ for codes, Art. for the Grundgesetz). Not every law is hosted under its plain abbreviation on gesetze-im-internet.de — some reissued laws use a different URL slug. If this returns \"not found\", a subscription provider that resolves abbreviations through its own index may still find it. Länder: use the law ID from legis_search or the section ID from legis_toc. On jPortal a law ID returns the full edition."
     },
     {
       "name": "legis_toc",
-      "description": "Get table of contents for a law — compact list of section numbers and headings. Much lighter than legis_get for navigating large laws. BUND: id is just the law abbreviation (e.g., \"bgb\", \"stgb\"). Länder: id from legis_search results."
+      "description": "Get table of contents for a law — compact list of section numbers and headings. Pass a listed section ID to legis_get for its text. On jPortal the outline is extracted from the full edition. BUND: id is just the law abbreviation (e.g., \"bgb\", \"stgb\"). Länder: id from legis_search results."
     },
     {
       "name": "legis_states",

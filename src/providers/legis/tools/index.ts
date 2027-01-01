@@ -34,7 +34,7 @@ export const legisTools: ToolDefinition[] = [
       'use whichever prefix matches the document type (§ for codes, Art. for the Grundgesetz). ' +
       'Not every law is hosted under its plain abbreviation on gesetze-im-internet.de — some reissued laws use a different URL slug. ' +
       'If this returns "not found", a subscription provider that resolves abbreviations through its own index may still find it. ' +
-      'Länder: id from legis_search results (format varies by state).',
+      'Länder: use the law ID from legis_search or the section ID from legis_toc. On jPortal a law ID returns the full edition.',
     inputSchema: z.object({
       id: providerIdSchema.describe('Document ID. BUND: "law/section" (e.g., "bgb/823", "gg/Art. 1"). Länder: ID from legis_search.'),
       state: stateEnum.describe('Jurisdiction (e.g., "BUND", "BW", "NW")'),
@@ -45,7 +45,7 @@ export const legisTools: ToolDefinition[] = [
     name: 'legis_toc',
     description:
       'Get table of contents for a law — compact list of section numbers and headings. ' +
-      'Much lighter than legis_get for navigating large laws. ' +
+      'Pass a listed section ID to legis_get for its text. On jPortal the outline is extracted from the full edition. ' +
       'BUND: id is just the law abbreviation (e.g., "bgb", "stgb"). ' +
       'Länder: id from legis_search results.',
     inputSchema: z.object({

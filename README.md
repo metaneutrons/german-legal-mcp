@@ -251,8 +251,8 @@ or add your MCP client config (e.g., `claude_desktop_config.json`):
 | Tool | Description |
 |------|-------------|
 | `legis_search` | Search state legislation. Parameter: `query`, `state` (e.g., "BW", "BE"), `limit`. Länder search uses official portal/catalogue data with local normalization and reranking so common abbreviations and title queries (e.g. `VwVfG NRW`, `BbgVwVfG`, `BremVwVfG`) resolve to the root law before section hits. Note: BUND does not support search. |
-| `legis_get` | Retrieve a specific law/norm. BUND: `id` = "law/section" (e.g., "bgb/823"). Länder: `id` from search results. Optional `save_path`. |
-| `legis_toc` | Compact table of contents for a law — section numbers and headings. Supports `from`/`to` range and `depth` filter. BUND: `id` = law abbreviation (e.g., "bgb"). |
+| `legis_get` | Retrieve a specific law/norm. BUND: `id` = "law/section" (e.g., "bgb/823"). Länder: use the law ID from search or an individual provision ID from the TOC where available. jPortal law IDs return the full edition. Optional `save_path`. |
+| `legis_toc` | Compact table of contents for a law — section numbers, headings and available native provision IDs. Supports `from`/`to` range and `depth` filter. BUND: `id` = law abbreviation (e.g., "bgb"). |
 | `legis_states` | List available jurisdictions with implementation status. |
 
 ### Rechtsprechung im Internet
@@ -362,6 +362,14 @@ directly and validates the BGB TOC separately.
 Live output contains only source, document identifier, title, resource type and
 content length. Full text is asserted in memory and is never written as a test
 report or CI artifact.
+
+For a second measurement, run `pnpm run test:live:public` on an authorized
+workstation. Each public check records its source, outcome, timestamp and last
+successful completion under `build/live-contracts/local/`. GitHub Actions
+reports its own results in the job summary and retains them in a branch-scoped
+cache. An unknown last success means no retained evidence. Transport errors,
+HTTP refusals, other HTTP errors and content failures remain distinct.
+A refused arXiv request does not update the last successful timestamp.
 
 
 ### MCP Inspector

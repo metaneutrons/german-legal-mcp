@@ -79,7 +79,9 @@ export class NiedersachsenAdapter implements LegisAdapter {
       const level = parseInt($(el).attr('data-level') || '0', 10);
       // Parse "§§ 1 - 3, Erster Teil - Aufgaben..." or "Anlage NPOG"
       const m = text.match(/^(§§?\s*[\d\s\-a-z]+),\s*(.*)/i);
+      const sectionId = $(el).attr('href')?.match(/^\/browse\/document\/([a-zA-Z0-9._-]+)$/)?.[1];
       entries.push({
+        ...(sectionId ? { id: sectionId } : {}),
         depth: level,
         num: m?.[1]?.trim() || '',
         title: m?.[2]?.trim() || text,

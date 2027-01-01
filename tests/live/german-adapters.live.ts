@@ -12,6 +12,7 @@ import {
 } from '../../src/providers/legis/client.js';
 import {
   liveEnabled,
+  monitoredContract,
   reportLiveContract,
   retryTransientUpstream,
   verifyDocument,
@@ -42,7 +43,7 @@ afterAll(() => {
 
 describe.skipIf(!LIVE)('German case-law adapters against live sources', () => {
   for (const source of caseLaw.sources) {
-    it(`${source}: search → normalized reference → document`, async () => {
+    it(`${source}: search → normalized reference → document`, monitoredContract(`de-case-law:${source}`, async () => {
       const runContract = () => verifySearchAndGet(caseLaw, {
         query: CASE_LAW_QUERIES[source] ?? 'Datenschutz',
         sourceIds: [`de-case-law:${source}`],
@@ -69,13 +70,13 @@ describe.skipIf(!LIVE)('German case-law adapters against live sources', () => {
       ).toBe(true);
       expect(document.content.value, `${source} returned a search portal instead of a decision`)
         .not.toMatch(/Entscheidungsfindung\s*-\s*Suche|Neueste Entscheidungen/i);
-    });
+    }));
   }
 });
 
 describe.skipIf(!LIVE)('German legislation adapters against live sources', () => {
   for (const source of legislation.searchableSources) {
-    it(`${source}: search → normalized reference → document → TOC`, async () => {
+    it(`${source}: search → normalized reference → document → TOC`, monitoredContract(`de-legislation:${source}`, async () => {
       const expected = {
         providerId: 'de-legislation',
         sourceId: `de-legislation:${source}`,
@@ -94,13 +95,23 @@ describe.skipIf(!LIVE)('German legislation adapters against live sources', () =>
         : await runContract();
 
       const getToc = () => legislation.getTableOfContents(reference);
-      verifyTableOfContents(retrySources.has(source)
+      const toc = retrySources.has(source)
         ? await retryTransientUpstream(`${source} legislation table of contents`, getToc)
-        : await getToc());
-    });
+        : await getToc();
+      verifyTableOfContents(toc);
+      if (JPORTAL_STATES.includes(source)) {
+        const section = toc.entries.find((entry) => entry.label && /NN\d{8,12}$/.test(entry.id));
+        if (!section) throw new Error(`${source}: no addressable provision in the full edition`);
+        const entry = await retryTransientUpstream(`${source} section`, () =>
+          legislation.getLegislation(source, section.id));
+        const normalized = (value: string) => value.replace(/\s+/g, '').toLowerCase();
+        expect(normalized(entry.title + entry.content)).toContain(normalized(section.label!));
+        expect(entry.content.trim().length).toBeGreaterThan(80);
+      }
+    }));
   }
 
-  it('BUND: direct section retrieval and native law TOC', async () => {
+  it('BUND: direct section retrieval and native law TOC', monitoredContract('de-legislation:BUND', async () => {
     const sectionReference = federalReference('bgb/823', 'BGB § 823');
     const document = await retryTransientUpstream(
       'BUND direct legislation',
@@ -124,7 +135,7 @@ describe.skipIf(!LIVE)('German legislation adapters against live sources', () =>
       'BUND legislation table of contents',
       () => legislation.getTableOfContents(federalReference('bgb', 'Bürgerliches Gesetzbuch')),
     ));
-  });
+  }));
 });
 
 function federalReference(id: string, title: string): LegislationReference {
