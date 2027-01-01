@@ -13,6 +13,9 @@ import type {
   LegalTableOfContents,
   TableOfContentsCapability,
 } from '../../contracts/provider-capabilities.js';
+import { EmrkAdapter } from './adapters/emrk.js';
+import { NeurisLegislation } from './adapters/neuris.js';
+import { OpenLegalDataLaws } from './adapters/openlegaldata.js';
 import { invalidateAllSessions } from '../../shared/clients/jportal.js';
 import {
   decodeEnumerationCursor as decodeCursor,
@@ -76,6 +79,9 @@ export interface LegislationSearchBatch {
 export function createGermanLegislationAdapters(): readonly LegisAdapter[] {
   return [
     new GiiAdapter(),
+    new EmrkAdapter(),
+    new NeurisLegislation(),
+    new OpenLegalDataLaws(),
     new JPortalAdapter(),
     new NiedersachsenAdapter(),
     new BayernAdapter(),
@@ -91,9 +97,11 @@ export const GERMAN_LEGISLATION_CONFIGURATION: LegislationClientConfiguration = 
   language: 'de',
   locale: 'de-DE',
   rights: PUBLIC_LEGISLATION_RIGHTS,
-  jurisdictionForSource: (source) => source === 'BUND' ? 'DE' : `DE-${source}`,
+  jurisdictionForSource: (source) => source === 'EMRK' ? 'COE'
+    : source === 'BUND' || source === 'NEURIS' || source === 'OPENLEGALDATA' ? 'DE' : `DE-${source}`,
   sourceForJurisdiction: (jurisdiction) => {
     const normalized = jurisdiction.toUpperCase();
+    if (normalized === 'COE') return 'EMRK';
     if (normalized === 'DE') return 'BUND';
     return normalized.startsWith('DE-') ? normalized.slice(3) : undefined;
   },
@@ -138,7 +146,7 @@ export class LegislationClient implements
     const limit = Math.max(1, options.limit ?? 10);
     const limitPerSource = Math.max(1, options.limitPerSource ?? limit);
     const sources = options.sources === undefined || options.sources === 'ALL'
-      ? this.searchableSources
+      ? this.searchableSources.filter(source => source !== 'EMRK' && source !== 'NEURIS' && source !== 'OPENLEGALDATA')
       : options.sources;
     const searches = sources.map(async (source) => {
       const adapter = this.getAdapter(source);
@@ -298,7 +306,10 @@ export class LegislationClient implements
         providerDocumentId: result.id,
         ...(result.url ? { canonicalUrl: result.url } : {}),
       },
-      rights: this.configuration.rights,
+      rights: result.source === 'OPENLEGALDATA'
+        ? { ...this.configuration.rights, licence: 'ODbL-1.0', redistribution: 'share-alike' }
+        : result.source === 'NEURIS' || result.source === 'EMRK'
+        ? { ...this.configuration.rights, fullTextStorage: 'unknown' } : this.configuration.rights,
     };
   }
 

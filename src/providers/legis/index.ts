@@ -156,6 +156,9 @@ export class LegisProvider implements Provider {
     const lines = [
       '| State | Status | Backend |',
       '|-------|--------|---------|',
+      '| OPENLEGALDATA | Explicit selection | Open Legal Data (individual provisions) |',
+      '| EMRK | Explicit selection | European Convention on Human Rights and protocols (unofficial German translation) |',
+      '| NEURIS | Explicit selection | Federal API (test phase) |',
       '| BUND | ✅ Available | gesetze-im-internet.de |',
       ...JPORTAL_STATES.map((state) => (
         `| ${state} | ✅ Available | jportal REST API |`

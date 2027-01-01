@@ -42,7 +42,7 @@ afterAll(() => {
 });
 
 describe.skipIf(!LIVE)('German case-law adapters against live sources', () => {
-  for (const source of caseLaw.sources) {
+  for (const source of caseLaw.aggregateSources) {
     it(`${source}: search → normalized reference → document`, monitoredContract(`de-case-law:${source}`, async () => {
       const runContract = () => verifySearchAndGet(caseLaw, {
         query: CASE_LAW_QUERIES[source] ?? 'Datenschutz',
@@ -76,7 +76,7 @@ describe.skipIf(!LIVE)('German case-law adapters against live sources', () => {
 
 describe.skipIf(!LIVE)('German legislation adapters against live sources', () => {
   for (const source of legislation.searchableSources) {
-    if (source === 'BUND') continue; // Federal overview and provisions have a separate contract below.
+    if (source === 'BUND' || source === 'NEURIS' || source === 'OPENLEGALDATA' || source === 'EMRK') continue; // Federal overview and provisions have a separate contract below.
     it(`${source}: search → normalized reference → document → TOC`, monitoredContract(`de-legislation:${source}`, async () => {
       const expected = {
         providerId: 'de-legislation',

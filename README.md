@@ -80,6 +80,9 @@ its session details behind the provider boundary.
 | Source | Status | Prefix | Authentication |
 |--------|--------|--------|----------------|
 | Bundes- & Landesrecht | ✅ Available | `legis_` | None (public) |
+| NeuRIS | Explicit selection (test API) | `legis_`, `rii_` | None |
+| Open Legal Data | Explicit selection | `legis_`, `rii_` | None (anonymous quota) |
+| European Convention on Human Rights | German translation | `legis_` | None |
 | [Rechtsprechung im Internet](https://www.rechtsprechung-im-internet.de) | ✅ Available | `rii_` | None (public) |
 | [RIS Österreich](https://www.ris.bka.gv.at) | ✅ Available | `ris_` | None (public OGD API) |
 | [InfoCuria (CJEU)](https://infocuria.curia.europa.eu) | ✅ Available | `icu_` | None (public) |
@@ -94,16 +97,18 @@ its session details behind the provider boundary.
 ### Bundes- & Landesrecht (`legis_*` tools)
 
 - **Federal and state legislation** — BUND (all federal laws) + 16 Länder (all states)
-- **No authentication** — free public access; the client defines no explicit request limit
+- **No authentication** — public access subject to each service’s quota
 - **Unified interface** — one set of tools for all jurisdictions
-- **Full text search** — search across state legislation (Länder only)
+- **Full text search** — search state legislation, federal law via NeuRIS and the German Convention text
 - **Resilient input** — BUND accepts "§ 823", "823", "Art. 1", "Paragraph 51"
 - **Pandoc-compatible Markdown** — clean conversion with Turndown
 - **Save to file** — `save_path` parameter to avoid context pollution
+- **Additional selectors** — set `state` to `NEURIS`, `OPENLEGALDATA` or `EMRK`
 - **Available states:** BUND, BB, BW, BY, BE, HB, HE, HH, MV, NI, NW, RP, SL, SN, ST, SH, TH
 
 ### Rechtsprechung im Internet (`rii_*` tools)
 
+- **Additional sources** — set `source` to `NEURIS` or `OPENLEGALDATA`. Both are excluded from `ALL`.
 - **Federal court decisions** — BVerfG, BGH, BVerwG, BFH, BAG, BSG, BPatG (from 2010)
 - **Bavarian state courts** — AG, LG, OLG, VG, VGH, FG, ArbG, LAG, BayVerfGH via gesetze-bayern.de
 - **NRW state courts** — decisions from the official NRWE database via `source: "NW"`
@@ -113,7 +118,7 @@ its session details behind the provider boundary.
 - **Saxony state courts** — ESAMOSplus WebForms search for the OLG Dresden archive via `source: "SN"`
 - **jPortal state courts** — Baden-Württemberg, Berlin, Hamburg, Hessen, Mecklenburg-Vorpommern, Rheinland-Pfalz, Saarland, Sachsen-Anhalt, Schleswig-Holstein and Thüringen via their official jPortal portals
 - **Shared DecisionAdapter contract** — all new state sources normalize IDs, court, date, file number, ECLI, snippets and Markdown retrieval behind the same `rii_*` tools
-- **Cross-portal search** — `source: "ALL"` searches every configured decision portal in parallel, deduplicates overlapping decisions, ranks the consolidated result list and reports unavailable portals
+- **Cross-portal search** — `source: "ALL"` searches the federal and state portals in parallel, deduplicates overlapping decisions, ranks the consolidated result list and reports unavailable portals
 - **No authentication** — free public access
 - **Full text search** — search across all federal court decisions
 - **Kurztext/Langtext** — summary or full text via `part` parameter
@@ -334,13 +339,15 @@ Documents are converted to pandoc-compatible Markdown:
 - Randnummern: `[Rn. 5]{.rn}` (bracketed spans)
 - Footnotes: `^[inline footnote text]` (pandoc inline footnotes)
 
-## Additional source assessments
+## Additional sources and coverage
 
 ### NeuRIS (1 January 2027)
 
-**Decision** — Keep GII and RII as the default sources. Revisit an opt-in
-adapter when the [reuse terms](https://docs.rechtsinformationen.bund.de/get-started/)
-and coverage are clear. The test interface needs no key. Its documentation
+Select `state: "NEURIS"` in `legis_search` (e.g. `Kakao`) and pass the
+versioned ELI to `legis_get` or `legis_toc` with that state. Use `source: "NEURIS"`
+in `rii_search` and `rii_get_decision` with the returned document number.
+The API is excluded from aggregate queries. GII and RII remain the defaults.
+Review the [reuse terms](https://docs.rechtsinformationen.bund.de/get-started/). The test interface needs no key. Its documentation
 describes a provisional API and a pending data licence. A BGB abbreviation
 probe returned no results. Empty results cannot establish absence from federal law.
 
@@ -367,8 +374,11 @@ poll interval, with no guaranteed upstream delivery cadence.
 
 ### Open Legal Data (1 January 2027)
 
-**Decision** — Prototype an opt-in case-law supplement after reviewing reuse
-obligations. Keep the current portals as primary sources. The
+Use `source: "OPENLEGALDATA"` for `rii_search` and `rii_get_decision`.
+Use `state: "OPENLEGALDATA"` for `legis_search` and `legis_get` to retrieve
+individual provisions. Pass the numeric ID from the matching search to the
+retrieval tool. Only explicit requests contact this API. Search and retrieval
+use anonymous access and include ODbL attribution. No bulk import is performed. The
 [API guide](https://de.openlegaldata.io/pages/api/) lists 100 anonymous
 requests per day and 1,000 per hour with an account. Respect the
 [terms](https://de.openlegaldata.io/terms/) and back off on 429.
@@ -398,18 +408,14 @@ identifies this translation as unofficial. English and French are authoritative.
 This edition includes amendments through Protocols 11, 14 and 15 and appends
 Protocols 1, 4, 6, 7, 12, 13 and 16. Verify ratification separately for each state.
 
-**Decision** — Keep this as a reference workflow pending a versioned PDF
-adapter with page-break cleanup and separate protocol identifiers. Use Poppler
-in raw order to avoid interleaving facing pages. This example retrieves the
-complete booklet and isolates Article 6 of the Convention.
+Use `state: "EMRK"` with `legis_search`, `legis_toc` and `legis_get`.
+Search for `Art. 6` or `faires Verfahren`. Use `EMRK` for the whole Convention,
+`EMRK-6` for its sixth article and `P1-1` for Article 1 of the first protocol.
+The protocol IDs are `P1`, `P4`, `P6`, `P7`, `P12`, `P13` and `P16`.
+The adapter downloads the German booklet on demand and searches it locally.
+It checks the edition and article sequences before reusing the parsed text
+in memory for up to six hours. Runtime extraction requires no external tools.
 
-```sh
-curl -fsSL https://www.echr.coe.int/documents/d/echr/convention_deu -o convention.pdf
-pdftotext -raw convention.pdf convention.txt
-awk '/^ARTIKEL 6$/{show=1} /^ARTIKEL 7$/{exit} show' convention.txt
-```
-
-Check the edition on every refresh. Article numbering restarts in each protocol.
 Run the optional source probes with
 `GLMCP_SOURCE_PROBES=1 pnpm exec vitest run tests/source-assessments.test.ts`
 from a development checkout with Poppler installed.

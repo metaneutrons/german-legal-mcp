@@ -13,6 +13,8 @@ import type {
   CorpusEnumerationPage,
   CorpusEnumerationRequest,
 } from '../../contracts/provider-capabilities.js';
+import { NeurisDecisions } from './adapters/neuris.js';
+import { OpenLegalDataCases } from './adapters/openlegaldata.js';
 import { invalidateAllSessions } from '../../shared/clients/jportal.js';
 import {
   decodeEnumerationCursor as decodeCursor,
@@ -69,6 +71,8 @@ export function createGermanDecisionAdapters(
 ): readonly DecisionAdapter[] {
   return [
     new FederalDecisionAdapter(http, converter),
+    new NeurisDecisions(),
+    new OpenLegalDataCases(),
     new BayernDecisionAdapter(),
     new NRWDecisionAdapter(http),
     new JPortalDecisionAdapter(),
@@ -84,7 +88,7 @@ export const GERMAN_CASE_LAW_CONFIGURATION: CaseLawClientConfiguration = {
   language: 'de',
   locale: 'de-DE',
   rights: PUBLIC_CASE_LAW_RIGHTS,
-  jurisdictionForSource: (source) => source === 'BUND' ? 'DE' : `DE-${source}`,
+  jurisdictionForSource: (source) => source === 'BUND' || source === 'NEURIS' || source === 'OPENLEGALDATA' ? 'DE' : `DE-${source}`,
   sourceForJurisdiction: (jurisdiction) => {
     const normalized = jurisdiction.toUpperCase();
     if (normalized === 'DE') return 'BUND';
@@ -117,6 +121,10 @@ implements LegalDataProvider<CaseLawReference>, CorpusEnumerationCapability<Case
     return [...this.adapterBySource.keys()];
   }
 
+  get aggregateSources(): readonly string[] {
+    return this.sources.filter(source => source !== 'NEURIS' && source !== 'OPENLEGALDATA');
+  }
+
   async searchDecisions(
     query: string,
     options: CaseLawSearchOptions = {},
@@ -125,7 +133,7 @@ implements LegalDataProvider<CaseLawReference>, CorpusEnumerationCapability<Case
     const page = Math.max(1, options.page ?? 1);
     const limitPerSource = Math.max(1, options.limitPerSource ?? limit);
     const sources = options.sources === undefined || options.sources === 'ALL'
-      ? this.sources
+      ? this.aggregateSources
       : options.sources;
 
     const searches = sources.map(async (source) => {
@@ -349,7 +357,10 @@ implements LegalDataProvider<CaseLawReference>, CorpusEnumerationCapability<Case
         providerDocumentId: result.id,
         ...(result.url ? { canonicalUrl: result.url } : {}),
       },
-      rights: this.configuration.rights,
+      rights: result.source === 'OPENLEGALDATA'
+        ? { ...this.configuration.rights, licence: 'ODbL-1.0', redistribution: 'share-alike' }
+        : result.source === 'NEURIS'
+        ? { ...this.configuration.rights, fullTextStorage: 'unknown' } : this.configuration.rights,
     };
   }
 
