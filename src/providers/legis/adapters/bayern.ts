@@ -17,7 +17,7 @@ export class BayernAdapter implements LegisAdapter {
     const page = await safeAxiosGet<string>(axios, `${BASE}/Search`, LEGIS_BAYERN_POLICY, {
       headers: { 'User-Agent': HTTP_USER_AGENT },
     });
-    const cookies = page.headers['set-cookie']?.map((c: string) => c.split(';')[0]).join('; ');
+    const cookies = page.headers['set-cookie']?.map((c) => c.split(';')[0]).join('; ');
     const $ = load(page.data);
     const token = $('input[name=__RequestVerificationToken]').val();
 

@@ -176,6 +176,13 @@ try {
   }
 
   const files = inspectTarball(tarball);
+  // Consumers do not inherit our pnpm overrides. Exercise the parser shipped
+  // inside the tarball before installing it alongside any other dependencies.
+  for (const [name, version] of [['domutils', '4.1.2'], ['parse5', '8.1.1']]) {
+    const file = `package/node_modules/${name}/package.json`;
+    const metadata = JSON.parse(run('tar', ['-xOf', tarball, file], {}, 'bundled parser metadata'));
+    if (metadata.version !== version) throw new Error(`Unexpected bundled ${name} version`);
+  }
   const forbidden = files.filter((path) => (
     path.endsWith('.test.js')
     || path.includes('/tests/')
@@ -246,6 +253,11 @@ try {
     'node_modules',
     ...packageJson.name.split('/'),
   );
+  run(process.execPath, ['--input-type=module', '-e', `
+    import { load } from 'cheerio';
+    const $ = load('<main><p>First</p><p>Second &amp; third</p></main>');
+    if ($('main > p:last-child').text() !== 'Second & third') throw new Error('Parser regression');
+  `], { cwd: installedRoot, env: safeEnvironment }, 'installed HTML parser');
   const binEntry = typeof packageJson.bin === 'string'
     ? packageJson.bin
     : Object.values(packageJson.bin ?? {})[0];

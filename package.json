@@ -1,7 +1,7 @@
 {
   "name": "@metaneutrons/german-legal-mcp",
-  "version": "4.3.4",
-  "packageManager": "pnpm@12.29.0",
+  "version": "4.3.5",
+  "packageManager": "pnpm@12.31.0",
   "description": "MCP server and typed components for German, Austrian and EU legal research",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -114,8 +114,8 @@
   "license": "GPL-3.0",
   "type": "module",
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.32.2",
-    "axios": "^1.22.0",
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "axios": "^1.23.0",
     "cheerio": "^1.2.0",
     "pino": "^10.4.0",
     "pino-pretty": "^13.2.0",
@@ -131,11 +131,14 @@
     "@types/turndown": "^5.0.6",
     "@vitest/coverage-v8": "^5.1.2",
     "eslint": "^10.17.0",
-    "fast-check": "4.11.0",
+    "fast-check": "5.0.1",
     "happy-dom": "^21.0.4",
     "lefthook": "^2.3.3",
     "typescript": "6.0.3",
-    "typescript-eslint": "^8.76.0",
+    "typescript-eslint": "^8.79.0",
     "vitest": "^5.1.2"
-  }
+  },
+  "bundledDependencies": [
+    "cheerio"
+  ]
 }

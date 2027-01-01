@@ -48,7 +48,7 @@ export class BrandenburgAdapter implements LegisAdapter {
 
     for (const term of searchVariants(query)) {
       const page = await safeAxiosGet(axios, `${BASE}/de/vorschriften_schnellsuche`, LEGIS_BRANDENBURG_POLICY);
-      const cookies = page.headers['set-cookie']?.map((c: string) => c.split(';')[0]).join('; ');
+      const cookies = page.headers['set-cookie']?.map((c) => c.split(';')[0]).join('; ');
 
       const resp = await safeAxiosPost<string>(
         axios,

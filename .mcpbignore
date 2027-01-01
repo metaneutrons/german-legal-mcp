@@ -80,3 +80,4 @@ node_modules/**/*.spec.ts
 /icon.svg
 /icon-private.svg
 /icon-private.png
+/patches/
