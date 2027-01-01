@@ -18,7 +18,7 @@ export const legisTools: ToolDefinition[] = [
       'Search legislation by keyword. ALL searches all sources including NEURIS, OPENLEGALDATA and EMRK. Use each result’s state and ID for retrieval. Unavailable sources are reported. ' +
       'Returns results with IDs for retrieval via legis_get. ' +
       'Official abbreviations such as "HKG" or "PolG" are often more reliable than descriptive phrases. ' +
-      'Covers all 16 Bundesländer. Use EMRK for the Convention and protocols (unofficial German translation). Use OPENLEGALDATA for individual provisions (ODbL). Use NEURIS for federal full-text search (test phase, incomplete coverage). BUND searches the federal index by title and abbreviation only.',
+      'Covers all 16 Bundesländer. Use EMRK for the Convention and protocols (unofficial German translation). Use OPENLEGALDATA for individual provisions (ODbL). Use NEURIS for federal full-text search (test phase, incomplete coverage). BUND searches federal titles and abbreviations. On timeout it falls back to NEURIS full text. Check the returned state.',
     inputSchema: z.object({
       query: searchQuerySchema.describe('Search query (e.g., "Polizeigesetz", "Schulgesetz", "PolG")'),
       state: z.enum([...STATES, 'ALL']).describe('ALL, BUND, a state code such as BW, NEURIS, OPENLEGALDATA or EMRK.'),

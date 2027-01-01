@@ -175,7 +175,11 @@ export class FederalDecisionAdapter implements DecisionAdapter {
           ? { priorInstances: [...document.priorInstances] }
           : {}),
       };
-    } catch {
+    } catch (error) {
+      // The HTML fallback uses the same host. A failed handshake would
+      // otherwise consume two connection deadlines for the same document.
+      if (error instanceof Error && 'code' in error && error.code === 'ETIMEDOUT'
+        && error.message.startsWith('connect ETIMEDOUT')) throw error;
       // No archive for this id, or an unreadable one. The rendered page is
       // still there, so this is a fallback rather than a failure.
       return undefined;

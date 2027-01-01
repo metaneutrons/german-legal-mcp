@@ -10,6 +10,7 @@ const logger = rootLogger.child({ module: 'gii-client' });
 const BASE_URL = 'https://www.gesetze-im-internet.de';
 const GII_POLICY: NetworkPolicy = {
   name: 'GII documents',
+  portalConnectionDeadline: true,
   rules: [{
     hostname: 'www.gesetze-im-internet.de',
     paths: [/^\/[A-Za-z0-9._+-]+\/(?:__|art_)[A-Za-z0-9ÄÖÜäöüß._%+-]+\.html$/],

@@ -141,3 +141,10 @@ it('separates invalid federal numbers, missing records and upstream failures', a
   await expect(read('KVRE390061001')).rejects.toThrow(/timeout/);
   expect(get).toHaveBeenCalledTimes(2);
 });
+
+it('does not make a second request to an unreachable federal archive host', async () => {
+  const failure = Object.assign(new Error('connect ETIMEDOUT'), { code: 'ETIMEDOUT' });
+  const get = vi.fn().mockRejectedValue(failure);
+  await expect(new FederalDecisionAdapter({ get }).get('BUND', 'KVRE390061001')).rejects.toBe(failure);
+  expect(get).toHaveBeenCalledTimes(1);
+});

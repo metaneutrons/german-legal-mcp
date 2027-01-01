@@ -220,3 +220,38 @@ it('keeps successful decisions and names rate-limited sources', async () => {
   expect(text).toContain('OPENLEGALDATA (rate limited)');
   expect(text).toContain('Decision');
 });
+
+it('labels a federal timeout fallback and retrieves only the identical full decision', async () => {
+  const timeout = Object.assign(new Error('connect ETIMEDOUT'), { code: 'ETIMEDOUT' });
+  const id = 'KARE600069049';
+  const get = vi.fn(async (source: string, number: string) => {
+    if (source === 'BUND') throw timeout;
+    return { title: number, content: 'Full court decision with enough body text.', court: 'BAG', date: '', fileNumber: '', url: '' };
+  });
+  const p = new RiiProvider(http(), new RiiConverter(), [{
+    sources: ['BUND', 'NEURIS'], get,
+    search: async source => {
+      if (source === 'BUND') throw timeout;
+      return [{ id, title: 'Judgment', subtitle: '', date: '' }];
+    },
+  }]);
+  const found = await p.handleToolCall('rii_search', { query: 'example' });
+  expect(found.content[0].text).toContain('BUND timed out. NEURIS fallback');
+  const read = (part: string) => p.handleToolCall('rii_get_decision', { doc_id: 'jb-' + id, part });
+  expect((await read('L')).content[0].text).toContain('NEURIS fallback for ' + id);
+  await expect(read('K')).rejects.toBe(timeout);
+  expect(get.mock.calls.map(([source, number]) => [source, number])).toEqual([
+    ['BUND', 'jb-' + id], ['NEURIS', id], ['BUND', 'jb-' + id],
+  ]);
+});
+
+it('does not retry HTTP refusal or aggregate results as another source', async () => {
+  const search = vi.fn(async (source: string) => {
+    if (source === 'BUND') throw Object.assign(new Error('refused'), { response: { status: 403 }, code: 'ECONNABORTED' });
+    return [];
+  });
+  const p = new RiiProvider(http(), new RiiConverter(), [{ sources: ['BUND', 'NEURIS'], get: vi.fn(), search }]);
+  await p.handleToolCall('rii_search', { query: 'x', source: 'BUND' });
+  await p.handleToolCall('rii_search', { query: 'x', source: 'ALL' });
+  expect(search.mock.calls.map(call => call[0])).toEqual(['BUND', 'BUND', 'NEURIS']);
+});

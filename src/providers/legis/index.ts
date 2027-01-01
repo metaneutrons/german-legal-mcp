@@ -1,4 +1,4 @@
-import { alternatives, unavailable } from '../../shared/aggregate.js';
+import { alternatives, isPortalTimeout, unavailable } from '../../shared/aggregate.js';
 import type {
   Provider,
   ProviderFactory,
@@ -58,18 +58,28 @@ export class LegisProvider implements Provider {
       state: string;
       limit?: number;
     };
-    const batch = await this.client.searchLegislation(query, {
+    const primary = await this.client.searchLegislation(query, {
       sources: state === 'ALL' ? 'ALL' : [state],
       limit,
       limitPerSource: limit,
     });
+    const fallback = state === 'BUND' && isPortalTimeout(primary.failures[0]?.error)
+      && this.client.sources.includes('NEURIS');
+    const batch = fallback
+      ? await this.client.searchLegislation(query, { sources: ['NEURIS'], limit })
+      : primary;
+    if (fallback && batch.failures.length) {
+      throw new Error('BUND timed out and NEURIS was unavailable.', { cause: batch.failures[0]?.error });
+    }
     if (state !== 'ALL' && batch.failures.length > 0) throw batch.failures[0]?.error;
-    const warning = batch.failures.length
+    const warning = fallback
+      ? 'BUND timed out. NEURIS full-text fallback (test phase, incomplete). Hits may only mention the requested law. Use state NEURIS for these IDs.\n'
+      : batch.failures.length
       ? 'Incomplete search. Unavailable: ' + batch.failures.map(unavailable).join(', ') + '\n' : '';
     const markdown = batch.results
       .map((result, index) => (
         `${index + 1}. **${result.title}**\n`
-        + (state === 'ALL' ? '   - State: ' + result.source + '\n' : '')
+        + (state === 'ALL' || fallback ? '   - State: ' + result.source + '\n' : '')
         + (result.alternatives ? '   - Also available: ' + alternatives(result) + '\n' : '')
         + `   - ID: \`${result.id}\`\n`
         + (result.sections ?? []).map(({ id, title }) => `   - ${title} (ID: \`${id}\`)\n`).join('')

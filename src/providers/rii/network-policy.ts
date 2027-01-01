@@ -6,6 +6,7 @@ import {
 
 export const RII_FEDERAL_POLICY: NetworkPolicy = {
   name: 'RII federal',
+  portalConnectionDeadline: true,
   rules: [{
     hostname: 'www.rechtsprechung-im-internet.de',
     paths: [

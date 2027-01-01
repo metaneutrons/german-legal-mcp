@@ -13,9 +13,15 @@ export function alternatives(hit: Located) {
   return hit.alternatives?.map(other => other.source + ':' + other.id).join(', ');
 }
 
+export function isPortalTimeout(error: unknown): boolean {
+  return error instanceof Error && 'code' in error
+    && (error.code === 'ETIMEDOUT' || error.code === 'ECONNABORTED' || error.code === 'TIMEOUT_ERROR')
+    && !('response' in error && error.response);
+}
+
 export function unavailable({ source, error }: { source: string; error: unknown }) {
   // Avoid exposing request URLs or upstream error bodies.
-  if (error instanceof Error && /timeout|timed out/i.test(error.message)) return source + ' (timeout)';
+  if (isPortalTimeout(error) || (error instanceof Error && /timeout|timed out/i.test(error.message))) return source + ' (timeout)';
   return error instanceof Error && /rate limit|\b429\b/i.test(error.message)
     ? source + ' (rate limited)' : source;
 }

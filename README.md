@@ -345,7 +345,18 @@ With `ALL`, the server sends the query to each searchable portal for that tool.
 EMRK searches run locally after downloading the booklet. Results share the
 requested limit across matching sources. A missing row does not imply a portal
 has no hits. Select that source directly to narrow a search. A failed portal is
-listed separately, including timeouts and rate limits.
+listed separately, including timeouts and rate limits. Federal portals and
+jPortal have separate five-second deadlines for DNS and TCP/TLS setup.
+Downloads retain their longer response timeouts. BW requests share the
+jPortal pacing interval but cannot stall the other states' queue.
+
+On a BUND timeout, MCP searches use the federal NeuRIS test API and identify
+the fallback. Its full-text hits may merely mention the law. Check the title,
+edition and returned source before retrieval. Full federal decisions can also
+fall back by exact document number. Summaries, GII texts, law outlines and
+exports require their original portal. No state request is redirected to
+another jurisdiction. The typed clients and direct portal tests report the
+original failures.
 
 Decision matches use federal document numbers, ECLIs or a matching court,
 docket and decision date. Legislation matches use document IDs within a portal
@@ -499,6 +510,12 @@ This repo uses [Conventional Commits](https://www.conventionalcommits.org/) enfo
 - **Conversion validation** — all HTML→Markdown providers validate output is non-empty; detects upstream layout changes early
 
 - Tools namespaced by source (`legis_`, `rii_`, `ris_`, `icu_`, `eul_`, `dip_`, `arxiv_`, `nautos_`)
+
+## Contributions
+
+Open a pull request against `main` with a regression test. Maintainers import
+reviewed changes into the release source. The original pull request stays open
+until the published release includes the change, then receives a release link.
 
 ## License
 

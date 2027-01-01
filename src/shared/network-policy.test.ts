@@ -1,3 +1,5 @@
+import { Agent } from 'node:https';
+import { PassThrough } from 'node:stream';
 import { describe, expect, it, vi } from 'vitest';
 import type { AxiosInstance, AxiosRequestConfig } from 'axios';
 import {
@@ -6,6 +8,7 @@ import {
   assertUrlAllowed,
   isBlockedAddress,
   safeAxiosGet,
+  safeAxiosPost,
   type NetworkPolicy,
 } from './network-policy.js';
 
@@ -350,5 +353,51 @@ describe('network policy', () => {
       'https://provider.example/documents/A_1.html',
       policy,
     )).rejects.toThrow(/redirect without Location/);
+  });
+});
+
+describe('public portal connection deadlines', () => {
+  it.each(['GET', 'POST'])('aborts stalled %s handshakes but leaves connected downloads alone', async method => {
+    const sockets = [new PassThrough(), new PassThrough(), new PassThrough()];
+    const injected = vi.spyOn(Agent.prototype, 'createConnection')
+      .mockImplementationOnce(() => sockets[0])
+      .mockImplementationOnce(() => sockets[1])
+      .mockImplementationOnce(() => sockets[2]);
+    vi.useFakeTimers();
+    try {
+      const probe = (config: AxiosRequestConfig) => {
+        expect(config.timeout).toBe(60_000);
+        expect(config.proxy).toBe(false);
+        const agent = config.httpsAgent as Agent;
+        for (const socket of sockets) {
+          expect(agent.createConnection({})).toBe(socket);
+        }
+        return { status: 200, headers: {}, data: 'ok' };
+      };
+      const transport = {
+        get: async (_url: string, config: AxiosRequestConfig) => probe(config),
+        post: async (_url: string, _body: unknown, config: AxiosRequestConfig) => probe(config),
+      } as unknown as AxiosInstance;
+      const endpoint = 'https://provider.example/health';
+      const portal = { ...policy, portalConnectionDeadline: true };
+      const config = { timeout: 60_000 };
+      if (method === 'GET') await safeAxiosGet(transport, endpoint, portal, config);
+      else await safeAxiosPost(transport, endpoint, {}, portal, config);
+      const error = vi.fn();
+      sockets[0]!.on('error', error);
+      sockets[1]!.emit('secureConnect');
+      sockets[2]!.emit('close');
+      await vi.advanceTimersByTimeAsync(4999);
+      expect(sockets[0]!.destroyed).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(sockets[0]!.destroyed).toBe(true);
+      expect(error).toHaveBeenCalledWith(expect.objectContaining({ code: 'ETIMEDOUT' }));
+      expect(sockets[1]!.destroyed).toBe(false);
+      expect(sockets[2]!.destroyed).toBe(false);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      injected.mockRestore();
+      vi.useRealTimers();
+    }
   });
 });
