@@ -76,6 +76,7 @@ describe.skipIf(!LIVE)('German case-law adapters against live sources', () => {
 
 describe.skipIf(!LIVE)('German legislation adapters against live sources', () => {
   for (const source of legislation.searchableSources) {
+    if (source === 'BUND') continue; // Federal overview and provisions have a separate contract below.
     it(`${source}: search → normalized reference → document → TOC`, monitoredContract(`de-legislation:${source}`, async () => {
       const expected = {
         providerId: 'de-legislation',
@@ -111,7 +112,29 @@ describe.skipIf(!LIVE)('German legislation adapters against live sources', () =>
     }));
   }
 
+  it('BW DSchG: verify the same provision in both views', monitoredContract('de-legislation:BW-DSchG', async () => {
+    const id = 'jlr-NNLBW00007C82';
+    const law = await legislation.getLegislation('BW', id);
+    expect(law.title).toMatch(/Denkmalschutz|DSchG/i);
+    const toc = await legislation.getTableOfContents('BW', id);
+    const first = toc.find(entry => entry.id && /^§\s*1$/.test(entry.num));
+    if (!first?.id) throw new Error('DSchG § 1 missing from native TOC');
+    const section = await legislation.getLegislation('BW', first.id);
+    const normalize = (text: string) => text.toLowerCase().replace(/[^a-zäöüß0-9]/gu, '');
+    const body = normalize(section.content.split('\n---\n').at(-1) ?? '');
+    expect(body).toContain(normalize(first.title));
+    expect(body.length).toBeGreaterThan(100);
+    const start = body.indexOf('1aufgabe1');
+    expect(start).toBeGreaterThanOrEqual(0);
+    const excerpt = body.slice(start, start + 140);
+    expect(excerpt).toHaveLength(140);
+    expect(normalize(law.content).includes(excerpt)).toBe(true);
+    console.info('BW DSchG verified', id, toc.length, first.id, first.title);
+  }));
+
   it('BUND: direct section retrieval and native law TOC', monitoredContract('de-legislation:BUND', async () => {
+    const hits = await legislation.searchLegislation('BGB', { sources: ['BUND'], limit: 1 });
+    expect(hits.results[0]?.id).toBe('bgb');
     const sectionReference = federalReference('bgb/823', 'BGB § 823');
     const document = await retryTransientUpstream(
       'BUND direct legislation',

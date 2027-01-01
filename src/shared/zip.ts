@@ -1,10 +1,10 @@
 import { inflateRawSync } from 'node:zlib';
 
 /**
- * Minimal reader for the single-entry archives the legal portals publish.
+ * Bounded reader for the archives the legal portals publish.
  *
  * RII distributes each decision as a ZIP holding one XML file, and GII does the
- * same for each law. Node has no ZIP reader, and pulling in a dependency to
+ * same for each law, sometimes alongside image files. Node has no ZIP reader, and pulling in a dependency to
  * open a one-file archive is a poor trade — `zlib` already provides the only
  * part that is hard.
  *
@@ -63,6 +63,15 @@ function findEndOfCentralDirectory(buffer: Buffer): number {
  * plausible rubbish.
  */
 export function readFirstZipEntry(buffer: Buffer, limits: ZipReadLimits = {}): ZipEntry {
+  return readArchive(buffer, limits, false);
+}
+
+/** GII can include images. Decode only the single unambiguous XML document. */
+export function readLawXml(buffer: Buffer, limits: ZipReadLimits = {}): ZipEntry {
+  return readArchive(buffer, limits, true);
+}
+
+function readArchive(buffer: Buffer, limits: ZipReadLimits, law: boolean): ZipEntry {
   const maxArchiveBytes = boundedLimit(
     limits.maxArchiveBytes,
     ZIP_MAX_ARCHIVE_BYTES,
@@ -72,15 +81,16 @@ export function readFirstZipEntry(buffer: Buffer, limits: ZipReadLimits = {}): Z
   if (buffer.length > maxArchiveBytes) {
     throw new Error(`ZIP archive exceeds the ${maxArchiveBytes}-byte limit.`);
   }
-  const centralEntry = readSingleCentralDirectoryEntry(buffer, maxArchiveBytes, maxEntryBytes);
+  const centralEntry = selectEntry(buffer, maxArchiveBytes, maxEntryBytes, law);
   const payload = readCentralEntryPayload(buffer, centralEntry);
   return decodeZipEntry(centralEntry, payload, maxEntryBytes);
 }
 
-function readSingleCentralDirectoryEntry(
+function selectEntry(
   buffer: Buffer,
   maxArchiveBytes: number,
   maxEntryBytes: number,
+  law: boolean,
 ): CentralDirectoryEntry {
   const eocd = findEndOfCentralDirectory(buffer);
   assertRange(buffer, eocd, EOCD_MIN_SIZE, 'end-of-central-directory record');
@@ -92,14 +102,25 @@ function readSingleCentralDirectoryEntry(
   if (diskNumber !== 0 || centralDisk !== 0 || entriesOnDisk !== entryCount) {
     throw new Error('Unsupported multi-disk ZIP archive.');
   }
-  if (entryCount !== 1) throw new Error(`ZIP archive must contain exactly one entry, found ${entryCount}.`);
+  if (!law && entryCount !== 1) throw new Error(`ZIP archive must contain exactly one entry, found ${entryCount}.`);
   const centralSize = buffer.readUInt32LE(eocd + 12);
   const centralOffset = buffer.readUInt32LE(eocd + 16);
   assertRange(buffer, centralOffset, centralSize, 'central directory');
   if (centralOffset + centralSize > eocd) {
     throw new Error('Malformed ZIP: central directory overlaps its end record.');
   }
-  return readCentralDirectoryEntry(buffer, centralOffset, centralSize, maxArchiveBytes, maxEntryBytes);
+  let offset = centralOffset;
+  let selected: CentralDirectoryEntry | undefined;
+  for (let i = 0; i < entryCount; i++) {
+    const entry = readCentralDirectoryEntry(buffer, offset, centralOffset + centralSize - offset, maxArchiveBytes, maxEntryBytes);
+    offset += 46 + buffer.readUInt16LE(offset + 28) + buffer.readUInt16LE(offset + 30) + buffer.readUInt16LE(offset + 32);
+    if (law && !/\.xml$/i.test(entry.name)) continue;
+    if (selected) throw new Error('Ambiguous law archive: multiple XML files.');
+    selected = { ...entry, centralOffset };
+  }
+  if (!selected) throw new Error('Law archive contains no XML document.');
+  if (offset !== centralOffset + centralSize) throw new Error('Malformed ZIP directory size.');
+  return selected;
 }
 
 function readCentralDirectoryEntry(

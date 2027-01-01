@@ -15,13 +15,13 @@ export const legisTools: ToolDefinition[] = [
   {
     name: 'legis_search',
     description:
-      'Search German state legislation (Landesrecht) by keyword. ' +
+      'Search German federal and state legislation by keyword. ' +
       'Returns results with IDs for retrieval via legis_get. ' +
       'Official abbreviations such as "HKG" or "PolG" are often more reliable than descriptive phrases. ' +
-      'Covers all 16 Bundesländer. BUND does not support search — use legis_get directly.',
+      'Covers all 16 Bundesländer. BUND searches the federal index by title and abbreviation only.',
     inputSchema: z.object({
       query: searchQuerySchema.describe('Search query (e.g., "Polizeigesetz", "Schulgesetz", "PolG")'),
-      state: stateEnum.describe('State code (e.g., "BW", "BY", "NW"). Not "BUND" — federal law has no search.'),
+      state: stateEnum.describe('Use BUND for federal law or a state code such as BW.'),
       limit: resultLimitSchema.optional().default(10).describe('Maximum number of results (default: 10)'),
     }),
   },
@@ -38,6 +38,7 @@ export const legisTools: ToolDefinition[] = [
     inputSchema: z.object({
       id: providerIdSchema.describe('Document ID. BUND: "law/section" (e.g., "bgb/823", "gg/Art. 1"). Länder: ID from legis_search.'),
       state: stateEnum.describe('Jurisdiction (e.g., "BUND", "BW", "NW")'),
+      full_text: z.boolean().optional().describe('Export the entire federal statute as text. Requires a bare BUND law ID and save_path. Images are omitted.'),
       save_path: savePathSchema.optional().describe('Absolute file path for the full document. Relative paths are not supported.'),
     }),
   },

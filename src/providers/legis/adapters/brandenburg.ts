@@ -44,6 +44,12 @@ export class BrandenburgAdapter implements LegisAdapter {
   readonly states = ['BB'] as const;
 
   async search(_state: string, query: string, limit: number): Promise<SearchResult[]> {
+    // The constitution is published on a dedicated legacy route outside the
+    // normal search catalogue. Exact aliases can be resolved without a POST.
+    const normalized = query.trim().replace(/\s+/gu, ' ').toLowerCase();
+    if (/^(?:verfassung(?: des landes)?(?: brandenburg)?|landesverfassung(?: brandenburg)?|verfbbg|bbgverf|lv bb)$/.test(normalized)) {
+      return [{ id: 'de/gesetze-212792', title: 'Verfassung des Landes Brandenburg', subtitle: 'VerfBbg', date: '' }].slice(0, limit);
+    }
     const allResults: RankableSearchResult[] = [];
 
     for (const term of searchVariants(query)) {
@@ -65,7 +71,7 @@ export class BrandenburgAdapter implements LegisAdapter {
       $('a[href]').each((_, el) => {
         const href = $(el).attr('href')!;
         if (
-          (href.startsWith('/gesetze/') || href.startsWith('/verordnungen/') || href.startsWith('/verwaltungsvorschriften/')) &&
+          (href === '/de/gesetze-212792' || href.startsWith('/gesetze/') || href.startsWith('/verordnungen/') || href.startsWith('/verwaltungsvorschriften/')) &&
           !href.includes('/list')
         ) {
           const id = href.replace(/^\//, '');

@@ -107,3 +107,8 @@ describe('LegisProvider', () => {
     await expect(provider().shutdown()).resolves.toBeUndefined();
   });
 });
+
+it('requires a bare BUND identifier and a destination for full_text', async () => {
+  await expect(provider().handleToolCall('legis_get', { state: 'BUND', id: 'bgb', full_text: true })).rejects.toThrow(/save_path/);
+  await expect(provider().handleToolCall('legis_get', { state: 'BUND', id: 'bgb/1', full_text: true, save_path: '/tmp/test.md' })).rejects.toThrow(/bare law/);
+});

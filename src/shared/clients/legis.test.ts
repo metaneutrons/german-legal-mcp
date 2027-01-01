@@ -326,9 +326,21 @@ describe('LegisProvider', () => {
     expect(result.content[0].text).toContain('vorsätzlich');
   });
 
-  it('should reject BUND search', async () => {
+  it.each(['(weggefallen)', 'Das gilt.', ''])('distinguishes short BUND text from missing content: %s', async body => {
     const provider = await getProvider();
-    await expect(provider.handleToolCall('legis_search', { query: 'test', state: 'BUND' })).rejects.toThrow('does not support search');
+    mockGet.mockResolvedValueOnce({ data: Buffer.from(
+      `<div class="jnheader"><h1>StGB</h1></div><span class="jnenbez">§ 323</span><div class="jnhtml"><p>${body}</p></div>`, 'latin1',
+    ) });
+    const result = provider.handleToolCall('legis_get', { id: 'stgb/323', state: 'BUND' });
+    if (!body) await expect(result).rejects.toThrow(/page structure/);
+    else expect((await result).content[0].text).toContain(body);
+  });
+
+  it('returns a federal law ID from the published index', async () => {
+    const provider = await getProvider();
+    mockGet.mockResolvedValueOnce({ data: '<item><title>Test</title><link>https://www.gesetze-im-internet.de/test/xml.zip</link></item>' });
+    const result = await provider.handleToolCall('legis_search', { query: 'test', state: 'BUND' });
+    expect(result.content[0].text).toContain('ID: `test`');
   });
 
   it('should reject invalid BUND id format', async () => {

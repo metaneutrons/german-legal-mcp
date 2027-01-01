@@ -1,3 +1,4 @@
+import { readLawXml, ZIP_MAX_ARCHIVE_BYTES } from '../../../shared/zip.js';
 import { HTTP_USER_AGENT } from '../../../config.js';
 import { giiGetLegislation } from '../../../shared/clients/gii.js';
 import { xmlField, xmlItems } from '../../../shared/xml.js';
@@ -61,16 +62,55 @@ const STRUCT_DEPTH: Record<string, number> = {
   Titel: 2, Untertitel: 2, Unterkapitel: 2,
 };
 
+export function renderFederalLaw(xml: Buffer): Pick<LegisEntry, 'title' | 'content'> {
+  const encoding = /encoding=["'](?:iso-8859-1|windows-1252)["']/i.test(xml.toString('ascii', 0, 150)) ? 'windows-1252' : 'utf-8';
+  const $ = load(new TextDecoder(encoding, { fatal: true }).decode(xml), { xmlMode: true });
+  const title = $('norm metadaten langtitel').first().text().trim() || $('norm metadaten jurabk').first().text().trim();
+  const parts: string[] = [];
+  $('dokumente > norm').each((_, node) => {
+    const metadata = $(node).children('metadaten');
+    const heading = metadata.find('enbez, titel, gliederungsbez, gliederungstitel')
+      .map((_, el) => $(el).text().trim()).get().join(' ');
+    const text = $(node).find('textdaten > text > Content');
+    text.find('P, row, LA, DT, DD, entry, BR').after('\n');
+    const body = text.text().trim().replace(/\n{3,}/g, '\n\n');
+    if (heading) parts.push(`## ${heading}`);
+    if (body) parts.push(body);
+  });
+  if (!title || !$('norm textdaten > text > Content').text().trim()) throw new Error('Missing federal statute text in GII XML.');
+  return { title, content: parts.join('\n\n') };
+}
+
+export async function exportFederalLaw(id: string): Promise<LegisEntry> {
+  const url = `${BASE_URL}/${id.toLowerCase()}/xml.zip`;
+  const response = await safeAxiosGet<ArrayBuffer>(axios, url, LEGIS_GII_POLICY, {
+    responseType: 'arraybuffer', maxContentLength: ZIP_MAX_ARCHIVE_BYTES,
+    headers: { 'User-Agent': HTTP_USER_AGENT },
+  });
+  const xml = readLawXml(Buffer.from(response.data));
+  return { ...renderFederalLaw(xml.data), url };
+}
+
 export class GiiAdapter implements LegisAdapter {
   readonly states = ['BUND'] as const;
 
   private index?: { laws: readonly GiiLaw[]; fetchedAt: number };
   private indexInFlight?: Promise<readonly GiiLaw[]>;
 
-  async search(_state: string, _query: string, _limit: number): Promise<SearchResult[]> {
-    throw new Error(
-      'BUND does not support search. Use legis_get with id "law/section" (e.g. "bgb/823").',
-    );
+  async search(_state: string, query: string, limit: number): Promise<SearchResult[]> {
+    const key = query.trim().toLowerCase();
+    if (!key || limit <= 0) return [];
+    const words = key.split(/\s+/);
+    const matches = (await this.lawIndex()).map(({ id, title }) => {
+      const text = title.toLowerCase();
+      const rank = id === key ? 0 : id.replace(/_\d{4}$/, '') === key ? 1
+        : text === key ? 2 : words.every(word => text.includes(word)) ? 3 : 4;
+      return { id, title, rank };
+    });
+    return matches.filter(hit => hit.rank < 4).sort((a, b) => a.rank - b.rank)
+      .slice(0, limit).map(({ id, title }) => ({
+        id, title, subtitle: id, date: '', url: `${BASE_URL}/${id}/index.html`,
+      }));
   }
 
   /**
@@ -138,10 +178,20 @@ export class GiiAdapter implements LegisAdapter {
 
     const law = id.substring(0, slashIndex);
     const section = id.substring(slashIndex + 1);
-    const result = await giiGetLegislation(law, section);
+    const result = await giiGetLegislation(law, section).catch(async (error: unknown) => {
+      if (!(error instanceof Error) || (error.cause as { response?: { status?: number } })?.response?.status !== 404) throw error;
+      const index = await this.lawIndex().catch(() => []);
+      const slug = law.toLowerCase();
+      if (index.some(item => item.id === slug)) throw error;
+      const alternatives = index.filter(item => item.id.replace(/_\d{4}$/, '') === slug)
+        .map(item => `"${item.id}/${section}"`);
+      if (!alternatives.length) throw error;
+      throw new Error(`Unknown BUND abbreviation "${law}". Check the indexed IDs: ${alternatives.join(', ')}.`, { cause: error });
+    });
 
     return {
       title: result.title,
+      ...(result.verifiedShortText ? { verifiedShortText: true } : {}),
       content: result.content,
       url: result.url,
     };

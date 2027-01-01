@@ -68,6 +68,56 @@ const PORTALS: Record<string, JPortalConfig> = {
 
 export const JPORTAL_STATES = Object.keys(PORTALS);
 
+/** All public portals share one request lane, including case law and legislation. */
+export class PortalQueue {
+  private tail = Promise.resolve();
+  private next = 0;
+  private readonly pending = new Map<string, Promise<unknown>>();
+  private readonly cache = new Map<string, { until: number; value: unknown }>();
+  private generation = 0;
+
+  constructor(private readonly pause = 150, private readonly ttl = 30_000, private readonly capacity = 24) {}
+
+  clear(): void {
+    this.generation++;
+    this.cache.clear();
+    this.pending.clear();
+  }
+
+  async run<T>(parts: readonly (string | number)[], load: () => Promise<T>): Promise<T> {
+    const key = JSON.stringify(parts);
+    const cached = this.cache.get(key);
+    if (cached && cached.until > Date.now()) return structuredClone(cached.value as T);
+    this.cache.delete(key);
+    const current = this.pending.get(key);
+    if (current) return structuredClone(await current as T);
+    const generation = this.generation;
+    const task = this.tail.then(async () => {
+      const delay = this.next - Date.now();
+      if (delay > 0) await new Promise(resolve => setTimeout(resolve, delay));
+      try {
+        const result = await load();
+        if (generation === this.generation && Buffer.byteLength(JSON.stringify(result)) <= 1_000_000) {
+          if (this.cache.size >= this.capacity) this.cache.delete(this.cache.keys().next().value!);
+          this.cache.set(key, { value: result, until: Date.now() + this.ttl });
+        }
+        return result;
+      } finally {
+        this.next = Date.now() + this.pause;
+      }
+    });
+    this.pending.set(key, task);
+    this.tail = task.then(() => undefined, () => undefined);
+    try {
+      return structuredClone(await task);
+    } finally {
+      if (this.pending.get(key) === task) this.pending.delete(key);
+    }
+  }
+}
+
+const queue = new PortalQueue();
+
 const sessions = new Map<string, JPortalSession>();
 
 function baseUrl(domain: string): string {
@@ -163,6 +213,14 @@ export async function jportalSearch(
   query: string,
   limit: number,
 ): Promise<JPortalSearchResult[]> {
+  return queue.run(['laws', state, query, limit], () => loadjportalSearch(state, query, limit));
+}
+
+async function loadjportalSearch(
+  state: string,
+  query: string,
+  limit: number,
+): Promise<JPortalSearchResult[]> {
   return withRetry(state, async (session) => {
     const response = await safeAxiosPost<JPortalSearchResponse>(
       axios,
@@ -248,6 +306,15 @@ export async function jportalDecisionSearch(
   limit: number,
   start = 1,
 ): Promise<JPortalDecisionPage> {
+  return queue.run(['cases', state, query, limit, start], () => loadjportalDecisionSearch(state, query, limit, start));
+}
+
+async function loadjportalDecisionSearch(
+  state: string,
+  query: string,
+  limit: number,
+  start = 1,
+): Promise<JPortalDecisionPage> {
   return withRetry(state, async (session) => {
     const response = await safeAxiosPost<JPortalSearchResponse>(
       axios,
@@ -281,6 +348,14 @@ export async function jportalGetDocument(
   docId: string,
   docPart = 'S',
 ): Promise<JPortalDocument> {
+  return queue.run(['document', state, docId, docPart], () => loadjportalGetDocument(state, docId, docPart));
+}
+
+async function loadjportalGetDocument(
+  state: string,
+  docId: string,
+  docPart = 'S',
+): Promise<JPortalDocument> {
   return withRetry(state, async (session) => {
     const response = await safeAxiosPost<JPortalDocumentResponse>(
       axios,
@@ -308,9 +383,11 @@ export async function jportalGetDocument(
 }
 
 export function invalidateSession(state: string): void {
+  queue.clear();
   sessions.delete(state);
 }
 
 export function invalidateAllSessions(): void {
+  queue.clear();
   sessions.clear();
 }

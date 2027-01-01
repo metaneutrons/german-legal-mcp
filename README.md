@@ -250,8 +250,8 @@ or add your MCP client config (e.g., `claude_desktop_config.json`):
 
 | Tool | Description |
 |------|-------------|
-| `legis_search` | Search state legislation. Parameter: `query`, `state` (e.g., "BW", "BE"), `limit`. Länder search uses official portal/catalogue data with local normalization and reranking so common abbreviations and title queries (e.g. `VwVfG NRW`, `BbgVwVfG`, `BremVwVfG`) resolve to the root law before section hits. Note: BUND does not support search. |
-| `legis_get` | Retrieve a specific law/norm. BUND: `id` = "law/section" (e.g., "bgb/823"). Länder: use the law ID from search or an individual provision ID from the TOC where available. jPortal law IDs return the full edition. Optional `save_path`. |
+| `legis_search` | Search federal and state legislation. Parameter: `query`, `state` (e.g., "BW", "BE"), `limit`. Länder search uses official portal/catalogue data with local normalization and reranking so common abbreviations and title queries (e.g. `VwVfG NRW`, `BbgVwVfG`, `BremVwVfG`) resolve to the root law before section hits. BUND searches federal titles and abbreviations in the GII index. |
+| `legis_get` | Retrieve a specific law/norm. BUND: `id` = "law/section" (e.g., "bgb/823"). Länder: use the law ID from search or an individual provision ID from the TOC where available. jPortal law IDs return the full edition. For BUND, pass a bare law ID with `full_text: true` and `save_path` to export the official XML as Markdown without embedded images. Optional `save_path`. |
 | `legis_toc` | Compact table of contents for a law — section numbers, headings and available native provision IDs. Supports `from`/`to` range and `depth` filter. BUND: `id` = law abbreviation (e.g., "bgb"). |
 | `legis_states` | List available jurisdictions with implementation status. |
 
@@ -283,7 +283,7 @@ or add your MCP client config (e.g., `claude_desktop_config.json`):
 | Tool | Description |
 |------|-------------|
 | `eul_search` | Search EU legislation via SPARQL. Filter by type (directive, regulation, decision, treaty). |
-| `eul_get_document` | Retrieve EU legislation by CELEX number from the EU Publications Office (Cellar): "32016R0679" for the Official Journal text, "02016R0679" for the latest consolidated version, "02016R0679-20160504" for a specific one. Supports `section` (Art. 5, Artikel 5-10, Anhang III, Kapitel III, Kapitel III Abschnitt 2, headings, line ranges) and `save_path`. |
+| `eul_get_document` | Retrieve EU legislation by CELEX number from the EU Publications Office (Cellar): "32016R0679" for the Official Journal text, "02016R0679" for the latest consolidated version, "02016R0679-20160504" for a specific one, "12016E/TXT" for the complete TFEU and "12016M/TXT" for the TEU. Supports `section` (Art. 5, Artikel 5-10, Anhang III, Kapitel III, Kapitel III Abschnitt 2, headings, line ranges) and `save_path`. |
 
 ### DIP Bundestag
 
@@ -333,6 +333,86 @@ Documents are converted to pandoc-compatible Markdown:
 
 - Randnummern: `[Rn. 5]{.rn}` (bracketed spans)
 - Footnotes: `^[inline footnote text]` (pandoc inline footnotes)
+
+## Additional source assessments
+
+### NeuRIS (1 January 2027)
+
+**Decision** — Keep GII and RII as the default sources. Revisit an opt-in
+adapter when the [reuse terms](https://docs.rechtsinformationen.bund.de/get-started/)
+and coverage are clear. The test interface needs no key. Its documentation
+describes a provisional API and a pending data licence. A BGB abbreviation
+probe returned no results. Empty results cannot establish absence from federal law.
+
+Reproduce the two retrieval paths with curl and jq. Use the version-specific
+ELI for statutes and the document number plus ECLI for decisions.
+
+```sh
+base=https://testphase.rechtsinformationen.bund.de
+path=$(curl -fsS "$base/v1/legislation?searchTerm=Kakao&size=1" |
+  jq -er '.member[0].item.encoding[] | select(.encodingFormat=="text/html") | .contentUrl' | head -1)
+case "$path" in /v1/legislation/eli/*) curl -fsS "$base$path" -o law.html ;; esac
+doc=$(curl -fsS "$base/v1/rechtsprechung?court=BGH&size=1" |
+  jq -er '.member[0].item.documentNumber')
+curl -fsS "$base/v1/rechtsprechung/$doc" | jq '{dokumentNummer,ecli,tenor}'
+```
+
+The sample returned BioAbfV HTML and BGH record `KORE617842026` with a
+disposition but no reasons. Preserve missing fields. Follow the published
+[rate guidance](https://docs.rechtsinformationen.bund.de/guides/rate-limiting/)
+(about 600 requests/minute per IP, back off on 429). Poll the two
+[change feeds](https://docs.rechtsinformationen.bund.de/use-cases/stay-up-to-date/)
+daily, applying deletions and rebuilding on `allChanged`. This is a proposed
+poll interval, with no guaranteed upstream delivery cadence.
+
+### Open Legal Data (1 January 2027)
+
+**Decision** — Prototype an opt-in case-law supplement after reviewing reuse
+obligations. Keep the current portals as primary sources. The
+[API guide](https://de.openlegaldata.io/pages/api/) lists 100 anonymous
+requests per day and 1,000 per hour with an account. Respect the
+[terms](https://de.openlegaldata.io/terms/) and back off on 429.
+
+| Court | API query | Records observed | Example |
+|---|---|---:|---|
+| OVG Bremen | [court 364](https://de.openlegaldata.io/api/cases/?court=364) | 589 | 522737, 2 B 97/26 |
+| SächsOVG | [court 982](https://de.openlegaldata.io/api/cases/?court=982) | 1,693 | 527893, 3 B 36/26 |
+
+None of the first ten docket numbers per court appeared in the corresponding
+state adapter's first ten results. Direct searches for the two example dockets
+also returned no hits. This measures a discovery gap. It does not establish
+uniqueness across either complete corpus.
+
+Retain the source URL, original court, record ID, decision date and
+[ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) attribution.
+Before redistribution, review share-alike requirements for derived databases
+and rights in individual documents. Prefer ECLI for deduplication. Where it is
+missing, use normalized court, date and docket as a candidate match and review
+ambiguous results. Keep provenance from both sources.
+
+### European Convention on Human Rights (1 January 2027)
+
+The [Court's German PDF](https://www.echr.coe.int/documents/d/echr/convention_deu)
+is a reproducible source for reading the Convention in German. Its preface
+identifies this translation as unofficial. English and French are authoritative.
+This edition includes amendments through Protocols 11, 14 and 15 and appends
+Protocols 1, 4, 6, 7, 12, 13 and 16. Verify ratification separately for each state.
+
+**Decision** — Keep this as a reference workflow pending a versioned PDF
+adapter with page-break cleanup and separate protocol identifiers. Use Poppler
+in raw order to avoid interleaving facing pages. This example retrieves the
+complete booklet and isolates Article 6 of the Convention.
+
+```sh
+curl -fsSL https://www.echr.coe.int/documents/d/echr/convention_deu -o convention.pdf
+pdftotext -raw convention.pdf convention.txt
+awk '/^ARTIKEL 6$/{show=1} /^ARTIKEL 7$/{exit} show' convention.txt
+```
+
+Check the edition on every refresh. Article numbering restarts in each protocol.
+Run the optional source probes with
+`GLMCP_SOURCE_PROBES=1 pnpm exec vitest run tests/source-assessments.test.ts`
+from a development checkout with Poppler installed.
 
 ## Development
 

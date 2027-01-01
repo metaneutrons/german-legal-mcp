@@ -15,6 +15,7 @@ export interface SearchResult {
 }
 
 export interface LegisEntry {
+  verifiedShortText?: boolean;
   title: string;
   content: string;
   url: string;

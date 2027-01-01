@@ -14,14 +14,48 @@ const JPORTAL_SECTION_SUFFIX = /NN\d{8,12}$/;
 const SEARCH_EXPANSION_FACTOR = 20;
 const MAX_SEARCH_RESULTS_TO_RERANK = 200;
 
-function extractMetadata(headHtml: string): string {
+function calendarDate(value: string): string | undefined {
+  const match = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(value);
+  const iso = match ? `${match[3]}-${match[2]}-${match[1]}` : value;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return undefined;
+  const date = new Date(iso);
+  return Number.isFinite(date.getTime()) && date.toISOString().startsWith(iso) ? iso : undefined;
+}
+
+function validityNotice(fields: Map<string, string>): string {
+  const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(new Date());
+  const start = calendarDate(fields.get('gültig ab') ?? '');
+  const end = calendarDate(fields.get('gültig bis') ?? '');
+  if (end && end < today) return `> Historical version. Valid through ${end}.`;
+  if (start && start > today) return `> Future version. Valid from ${start}.`;
+  return start && end ? '' : '> Current validity could not be established from the published dates.';
+}
+
+function extractMetadata(headHtml: string, permalink: string): string {
   const $ = cheerio.load(headHtml);
+  const fields = new Map<string, string>();
   const pairs: string[] = [];
   $('th').each((_, th) => {
     const key = $(th).text().trim().replace(/:$/, '');
     const val = $(th).next('td').text().trim();
+    fields.set(key.replace(/\s+/gu, ' ').toLowerCase(), val);
     if (key && val) pairs.push(`**${key}:** ${val}`);
   });
+  const notice = validityNotice(fields);
+  if (notice) pairs.unshift(notice);
+  if (URL.canParse(permalink) && permalink.startsWith('https://')) {
+    const origin = new URL(permalink).origin;
+    for (const link of $('a[href]').toArray()) {
+      const href = $(link).attr('href');
+      if (!href || !URL.canParse(href, origin)) continue;
+      const url = new URL(href, origin);
+      if (url.origin === origin && !url.username && !url.password && url.pathname === '/perma'
+          && /^\?j=[\w!.-]+$/u.test(url.search) && !url.hash) {
+        pairs.push(`[Current version on the portal](${url.href})`);
+        break;
+      }
+    }
+  }
   return pairs.join('  \n');
 }
 
@@ -122,7 +156,12 @@ export class JPortalAdapter implements LegisAdapter {
   }
 
   private async section(state: string, id: string) {
-    const doc = await jportalGetDocument(state, id, 'S');
+    const doc = await jportalGetDocument(state, id, 'S').catch((error: unknown) => {
+      if ((error as { response?: { status?: number } })?.response?.status === 404) {
+        throw new Error(`Provision ${id} not found. Use legis_toc with ${rootDocId(id)} or legis_search to obtain a section ID.`, { cause: error });
+      }
+      throw error;
+    });
     return { doc, $: cheerio.load(doc.text), entries: undefined };
   }
 
@@ -136,6 +175,9 @@ export class JPortalAdapter implements LegisAdapter {
   }
 
   async get(state: string, id: string): Promise<LegisEntry> {
+    if (/NN\d+$/.test(id) && isRootDocument(id)) {
+      throw new Error('Malformed section ID. Use the exact ID returned by legis_toc or legis_search.');
+    }
     const result = isRootDocument(id)
       ? await fullEdition(state, id)
       : await this.section(state, id);
@@ -143,7 +185,7 @@ export class JPortalAdapter implements LegisAdapter {
       this.recentToc = { state, root: id, until: Date.now() + 30_000, entries: result.entries };
     }
     const { doc, $ } = result;
-    const metadata = extractMetadata(doc.head);
+    const metadata = extractMetadata(doc.head, doc.permalink);
     $('a').filter((_, el) => /^zur Einzelansicht/i.test($(el).text().trim())).remove();
     // Remove internal navigation anchors and empty tags
     $('a[name]').not('[href]').remove();

@@ -266,3 +266,20 @@ describe('EUL document network policy', () => {
     }
   });
 });
+
+it('requests complete treaties as a single encoded Cellar identifier', async () => {
+  const transport = {
+    get: vi.fn(async (_url: string) => ({ data: '<div id="document1"><p>Artikel 1</p><p>Artikel 2</p></div>' })),
+  };
+  const client = new EulDataClient(transport as unknown as Pick<AxiosInstance, 'get'>);
+  for (const id of ['12016E/TXT', '12016M/TXT', '12016E267']) {
+    const text = await client.getLegislationText(id);
+    expect(text.markdown).toMatch(/Artikel 1.*Artikel 2/s);
+    expect(transport.get.mock.lastCall?.[0]).toBe(`https://publications.europa.eu/resource/celex/${encodeURIComponent(id)}`);
+  }
+  for (const id of ['12016E%2FTXT', '12016E/TXT/other', '32016R0679/TXT', '12016E/abc']) {
+    await expect(client.getLegislationText(id)).rejects.toThrow(/Invalid CELEX/);
+  }
+  expect(transport.get).toHaveBeenCalledTimes(3);
+  expect(() => assertUrlAllowed('https://publications.europa.eu/resource/celex/12016E%2FTXT', EUL_DOCUMENT_POLICY)).toThrow(/encoded/);
+});

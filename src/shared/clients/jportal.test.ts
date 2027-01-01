@@ -110,3 +110,44 @@ describe('jportalDecisionSearch result mapping', () => {
     });
   });
 });
+
+describe('shared public portal request lane', () => {
+  it('coalesces requests, isolates editions, paces loads, expires and evicts entries', async () => {
+    const { PortalQueue } = await import('./jportal.js');
+    vi.useFakeTimers();
+    try {
+      const queue = new PortalQueue(10, 100, 2);
+      const times: number[] = [];
+      const load = async () => { times.push(Date.now()); return { text: 'law' }; };
+      const get = (state: string, part: string) => queue.run([state, 'id', part], load);
+      const calls = Promise.all([get('HE', 'X'), get('HE', 'X'), get('HE', 'S'), get('BW', 'X')]);
+      await vi.advanceTimersByTimeAsync(30);
+      const results = await calls;
+      expect(results[0]).not.toBe(results[1]);
+      expect(times).toEqual([times[0], times[0]! + 10, times[0]! + 20]);
+      await get('BW', 'X');
+      expect(times).toHaveLength(3);
+      await get('HE', 'X');
+      expect(times).toHaveLength(4);
+      await vi.advanceTimersByTimeAsync(101);
+      await get('HE', 'X');
+      expect(times).toHaveLength(5);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('serializes outstanding calls and releases the lane after failure', async () => {
+    const { PortalQueue } = await import('./jportal.js');
+    const queue = new PortalQueue(0);
+    const order: string[] = [];
+    const failed = queue.run(['a'], async () => {
+      await Promise.resolve();
+      order.push('first');
+      throw new Error('offline');
+    });
+    const good = queue.run(['b'], async () => { order.push('second'); return true; });
+    await expect(failed).rejects.toThrow('offline');
+    await good;
+    expect(order).toEqual(['first', 'second']);
+    await expect(queue.run(['a'], async () => 'retried')).resolves.toBe('retried');
+  });
+});

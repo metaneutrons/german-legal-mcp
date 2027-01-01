@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { deflateRawSync } from 'node:zlib';
 import { readFileSync } from 'node:fs';
-import { readFirstZipEntry } from './zip.js';
+import { readFirstZipEntry, readLawXml } from './zip.js';
 
 /**
  * Build an archive whose local header declares zeroed sizes and defers them to
@@ -95,4 +95,35 @@ describe('readFirstZipEntry', () => {
     invalidOffset.writeUInt32LE(0xfffffff0, central + 42);
     expect(() => readFirstZipEntry(invalidOffset)).toThrow(/outside the archive/);
   });
+});
+
+it('selects a single XML alongside images while keeping strict single-file reads', () => {
+  const merge = (first: string, second: string) => {
+    const locals: Buffer[] = [];
+    const directory: Buffer[] = [];
+    let offset = 0;
+    for (const name of [first, second]) {
+      const buf = zipWithStreamedEntry(name, 'statute');
+      const start = buf.readUInt32LE(buf.length - 6);
+      locals.push(buf.subarray(0, start));
+      const entry = buf.subarray(start, buf.length - 22);
+      entry.writeUInt32LE(offset, 42);
+      directory.push(entry);
+      offset += start;
+    }
+    const end = Buffer.alloc(22);
+    end.writeUInt32LE(0x06054b50);
+    end.writeUInt16LE(2, 8);
+    end.writeUInt16LE(2, 10);
+    end.writeUInt32LE(Buffer.concat(directory).length, 12);
+    end.writeUInt32LE(offset, 16);
+    return Buffer.concat([...locals, ...directory, end]);
+  };
+  const zip = merge('annex.jpg', 'VVG.xml');
+  expect(readLawXml(zip).data.toString()).toBe('statute');
+  expect(readLawXml(zipWithStreamedEntry('BGB.xml', 'simple')).data.toString()).toBe('simple');
+  expect(() => readFirstZipEntry(zip)).toThrow(/exactly one/);
+  expect(() => readLawXml(zip, { maxEntryBytes: 3 })).toThrow(/limit/);
+  expect(() => readLawXml(merge('one.xml', 'two.xml'))).toThrow(/multiple/);
+  expect(() => readLawXml(merge('one.png', 'two.jpg'))).toThrow(/no XML/);
 });
