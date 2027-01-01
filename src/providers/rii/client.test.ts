@@ -232,3 +232,34 @@ describe('CaseLawClient enumeration', () => {
     await expect(client.enumerate({ cursor: 'not-a-cursor' })).rejects.toThrow(/cursor/i);
   });
 });
+
+it('retains the source and document ID of a court/date/docket match without ECLI', async () => {
+  const client = new CaseLawClient([{
+    sources: ['BUND', 'NEURIS'], get: vi.fn(),
+    search: async source => [{
+      id: source + '-1', title: 'Decision', subtitle: '', court: 'BGH',
+      fileNumber: source === 'BUND' ? 'I ZR 1/25' : 'I ZR 1 / 25',
+      date: source === 'BUND' ? '01.02.2026' : '2026-02-01',
+    }],
+  }]);
+  const page = await client.search({ query: 'Decision' });
+  expect(page.results).toHaveLength(1);
+  expect(page.results[0]?.alternativeSources).toEqual([{
+    providerId: 'de-case-law', sourceId: 'de-case-law:NEURIS', providerDocumentId: 'NEURIS-1',
+  }]);
+});
+
+it('matches only the exact Open Legal Data slug for a known court, date and docket', async () => {
+  const hit = { title: 'Decision', subtitle: '', date: '2026-09-17', court: 'BGH' };
+  const client = new CaseLawClient([{
+    sources: ['OPENLEGALDATA', 'NEURIS'], get: vi.fn(),
+    search: async source => source === 'NEURIS'
+      ? [{ ...hit, id: 'KORE310492026', fileNumber: 'I ZR 289/25' }]
+      : [{ ...hit, id: '527733', slug: 'bgh-2026-09-17-i-zr-28925' },
+        { ...hit, id: 'other', slug: 'bgh-2026-09-17-i-zr-28925-2' }],
+  }]);
+  const page = await client.searchDecisions('Decision', { sources: 'ALL' });
+  expect(page.results).toHaveLength(2);
+  expect(page.results.find(row => row.source === 'NEURIS')?.alternatives)
+    .toEqual([{ source: 'OPENLEGALDATA', id: '527733' }]);
+});

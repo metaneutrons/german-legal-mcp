@@ -1,3 +1,4 @@
+import { addLocation, allocateFairly } from '../../shared/aggregate.js';
 import type {
   LegalDataProvider,
   LegalResourceDocument,
@@ -63,6 +64,7 @@ export interface LegislationClientConfiguration {
 }
 
 export interface SourcedLegislationSearchResult extends SearchResult {
+  alternatives?: { source: string; id: string }[];
   readonly source: string;
 }
 
@@ -146,7 +148,7 @@ export class LegislationClient implements
     const limit = Math.max(1, options.limit ?? 10);
     const limitPerSource = Math.max(1, options.limitPerSource ?? limit);
     const sources = options.sources === undefined || options.sources === 'ALL'
-      ? this.searchableSources.filter(source => source !== 'EMRK' && source !== 'NEURIS' && source !== 'OPENLEGALDATA')
+      ? this.searchableSources
       : options.sources;
     const searches = sources.map(async (source) => {
       const adapter = this.getAdapter(source);
@@ -164,25 +166,27 @@ export class LegislationClient implements
       .toLocaleLowerCase(this.configuration.locale)
       .split(/\s+/)
       .filter((term) => term.length > 1);
-    const seen = new Set<string>();
-    const results = successful
-      .flatMap(({ value }) => value.results.map((result) => ({
-        ...result,
-        source: value.source,
-      })))
-      .filter((result) => {
-        const key = `${result.source}:${result.id}`.toLocaleLowerCase(
-          this.configuration.locale,
-        );
-        if (seen.has(key)) return false;
-        seen.add(key);
-        return true;
-      })
-      .sort((left, right) => this.searchScore(right, terms) - this.searchScore(left, terms))
-      .slice(0, limit);
+    const seen = new Map<string, SourcedLegislationSearchResult>();
+    const results: SourcedLegislationSearchResult[] = [];
+    for (const { value } of successful) {
+      for (const hit of value.results) {
+        const row = { ...hit, source: value.source };
+        // Titles may coincide across Länder, editions and individual provisions.
+        const key = JSON.stringify([row.source, row.id]);
+        const url = row.url && /^https?:/.test(row.url)
+          ? JSON.stringify(['url', row.url, row.title, row.date]) : undefined;
+        const linked = url ? seen.get(url) : undefined;
+        const duplicate = seen.get(key) ?? (linked?.source !== row.source ? linked : undefined);
+        if (duplicate) addLocation(duplicate, row);
+        else results.push(row);
+        seen.set(key, duplicate ?? row);
+        if (url) seen.set(url, duplicate ?? row);
+      }
+    }
+    results.sort((left, right) => this.searchScore(right, terms) - this.searchScore(left, terms));
 
     return {
-      results,
+      results: allocateFairly(results, limit),
       failures: settled.flatMap((result, index) => result.status === 'rejected'
         ? [{ source: sources[index] ?? 'unknown', error: result.reason as unknown }]
         : []),
@@ -306,6 +310,13 @@ export class LegislationClient implements
         providerDocumentId: result.id,
         ...(result.url ? { canonicalUrl: result.url } : {}),
       },
+      ...(result.alternatives?.length ? {
+        alternativeSources: result.alternatives.map(location => ({
+          providerId: this.configuration.providerId,
+          sourceId: this.sourceId(location.source),
+          providerDocumentId: location.id,
+        })),
+      } : {}),
       rights: result.source === 'OPENLEGALDATA'
         ? { ...this.configuration.rights, licence: 'ODbL-1.0', redistribution: 'share-alike' }
         : result.source === 'NEURIS' || result.source === 'EMRK'

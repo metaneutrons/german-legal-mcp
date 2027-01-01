@@ -1,3 +1,4 @@
+import { alternatives, unavailable } from '../../shared/aggregate.js';
 import type {
   Provider,
   ProviderFactory,
@@ -58,14 +59,18 @@ export class LegisProvider implements Provider {
       limit?: number;
     };
     const batch = await this.client.searchLegislation(query, {
-      sources: [state],
+      sources: state === 'ALL' ? 'ALL' : [state],
       limit,
       limitPerSource: limit,
     });
-    if (batch.failures.length > 0) throw batch.failures[0]?.error;
+    if (state !== 'ALL' && batch.failures.length > 0) throw batch.failures[0]?.error;
+    const warning = batch.failures.length
+      ? 'Incomplete search. Unavailable: ' + batch.failures.map(unavailable).join(', ') + '\n' : '';
     const markdown = batch.results
       .map((result, index) => (
         `${index + 1}. **${result.title}**\n`
+        + (state === 'ALL' ? '   - State: ' + result.source + '\n' : '')
+        + (result.alternatives ? '   - Also available: ' + alternatives(result) + '\n' : '')
         + `   - ID: \`${result.id}\`\n`
         + (result.sections ?? []).map(({ id, title }) => `   - ${title} (ID: \`${id}\`)\n`).join('')
         + `   - ${result.subtitle}${result.date ? ` (${result.date})` : ''}`
@@ -75,7 +80,7 @@ export class LegisProvider implements Provider {
     return {
       content: [{
         type: 'text',
-        text: `Found ${batch.results.length} results:\n\n${markdown}`,
+        text: `${warning}Found ${batch.results.length} results:\n\n${markdown}`,
       }],
     };
   }
@@ -156,9 +161,10 @@ export class LegisProvider implements Provider {
     const lines = [
       '| State | Status | Backend |',
       '|-------|--------|---------|',
-      '| OPENLEGALDATA | Explicit selection | Open Legal Data (individual provisions) |',
-      '| EMRK | Explicit selection | European Convention on Human Rights and protocols (unofficial German translation) |',
-      '| NEURIS | Explicit selection | Federal API (test phase) |',
+      '| ALL | Search only | All legislation sources |',
+      '| OPENLEGALDATA | Available | Open Legal Data (individual provisions) |',
+      '| EMRK | Available | European Convention on Human Rights and protocols (unofficial German translation) |',
+      '| NEURIS | Available | Federal API (test phase) |',
       '| BUND | ✅ Available | gesetze-im-internet.de |',
       ...JPORTAL_STATES.map((state) => (
         `| ${state} | ✅ Available | jportal REST API |`

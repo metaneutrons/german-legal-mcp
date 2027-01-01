@@ -183,7 +183,7 @@ export function verifyReference(
   expect(['public', 'credentialed', 'subscription']).toContain(reference.rights.access);
   expect(['allowed', 'cache-only', 'prohibited', 'unknown'])
     .toContain(reference.rights.fullTextStorage);
-  expect(['allowed', 'metadata-only', 'prohibited', 'unknown'])
+  expect(['allowed', 'share-alike', 'metadata-only', 'prohibited', 'unknown'])
     .toContain(reference.rights.redistribution);
 }
 

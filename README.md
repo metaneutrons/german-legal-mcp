@@ -80,8 +80,8 @@ its session details behind the provider boundary.
 | Source | Status | Prefix | Authentication |
 |--------|--------|--------|----------------|
 | Bundes- & Landesrecht | ✅ Available | `legis_` | None (public) |
-| NeuRIS | Explicit selection (test API) | `legis_`, `rii_` | None |
-| Open Legal Data | Explicit selection | `legis_`, `rii_` | None (anonymous quota) |
+| NeuRIS | Available (test API) | `legis_`, `rii_` | None |
+| Open Legal Data | Available | `legis_`, `rii_` | None (anonymous quota) |
 | European Convention on Human Rights | German translation | `legis_` | None |
 | [Rechtsprechung im Internet](https://www.rechtsprechung-im-internet.de) | ✅ Available | `rii_` | None (public) |
 | [RIS Österreich](https://www.ris.bka.gv.at) | ✅ Available | `ris_` | None (public OGD API) |
@@ -103,12 +103,12 @@ its session details behind the provider boundary.
 - **Resilient input** — BUND accepts "§ 823", "823", "Art. 1", "Paragraph 51"
 - **Pandoc-compatible Markdown** — clean conversion with Turndown
 - **Save to file** — `save_path` parameter to avoid context pollution
-- **Additional selectors** — set `state` to `NEURIS`, `OPENLEGALDATA` or `EMRK`
+- **Additional selectors** — set `state` to `ALL` for all sources or select `NEURIS`, `OPENLEGALDATA` or `EMRK`
 - **Available states:** BUND, BB, BW, BY, BE, HB, HE, HH, MV, NI, NW, RP, SL, SN, ST, SH, TH
 
 ### Rechtsprechung im Internet (`rii_*` tools)
 
-- **Additional sources** — set `source` to `NEURIS` or `OPENLEGALDATA`. Both are excluded from `ALL`.
+- **Additional sources** — set `source` to `NEURIS` or `OPENLEGALDATA`. Both are included in `ALL`.
 - **Federal court decisions** — BVerfG, BGH, BVerwG, BFH, BAG, BSG, BPatG (from 2010)
 - **Bavarian state courts** — AG, LG, OLG, VG, VGH, FG, ArbG, LAG, BayVerfGH via gesetze-bayern.de
 - **NRW state courts** — decisions from the official NRWE database via `source: "NW"`
@@ -118,7 +118,7 @@ its session details behind the provider boundary.
 - **Saxony state courts** — ESAMOSplus WebForms search for the OLG Dresden archive via `source: "SN"`
 - **jPortal state courts** — Baden-Württemberg, Berlin, Hamburg, Hessen, Mecklenburg-Vorpommern, Rheinland-Pfalz, Saarland, Sachsen-Anhalt, Schleswig-Holstein and Thüringen via their official jPortal portals
 - **Shared DecisionAdapter contract** — all new state sources normalize IDs, court, date, file number, ECLI, snippets and Markdown retrieval behind the same `rii_*` tools
-- **Cross-portal search** — `source: "ALL"` searches the federal and state portals in parallel, deduplicates overlapping decisions, ranks the consolidated result list and reports unavailable portals
+- **Cross-portal search** — `source: "ALL"` searches all decision portals in parallel, deduplicates overlapping decisions, ranks the consolidated result list and reports unavailable portals
 - **No authentication** — free public access
 - **Full text search** — search across all federal court decisions
 - **Kurztext/Langtext** — summary or full text via `part` parameter
@@ -255,7 +255,7 @@ or add your MCP client config (e.g., `claude_desktop_config.json`):
 
 | Tool | Description |
 |------|-------------|
-| `legis_search` | Search federal and state legislation. Parameter: `query`, `state` (e.g., "BW", "BE"), `limit`. Länder search uses official portal/catalogue data with local normalization and reranking so common abbreviations and title queries (e.g. `VwVfG NRW`, `BbgVwVfG`, `BremVwVfG`) resolve to the root law before section hits. BUND searches federal titles and abbreviations in the GII index. |
+| `legis_search` | Use `state: "ALL"` for all legislation sources including NeuRIS, Open Legal Data and the EMRK. Use the returned state and ID to retrieve a hit. Unavailable sources are listed. Parameters include `query`, `state` (e.g., "BW", "BE"), `limit`. Länder search uses official portal/catalogue data with local normalization and reranking so common abbreviations and title queries (e.g. `VwVfG NRW`, `BbgVwVfG`, `BremVwVfG`) resolve to the root law before section hits. BUND searches federal titles and abbreviations in the GII index. |
 | `legis_get` | Retrieve a specific law/norm. BUND: `id` = "law/section" (e.g., "bgb/823"). Länder: use the law ID from search or an individual provision ID from the TOC where available. jPortal law IDs return the full edition. For BUND, pass a bare law ID with `full_text: true` and `save_path` to export the official XML as Markdown without embedded images. Optional `save_path`. |
 | `legis_toc` | Compact table of contents for a law — section numbers, headings and available native provision IDs. Supports `from`/`to` range and `depth` filter. BUND: `id` = law abbreviation (e.g., "bgb"). |
 | `legis_states` | List available jurisdictions with implementation status. |
@@ -264,7 +264,7 @@ or add your MCP client config (e.g., `claude_desktop_config.json`):
 
 | Tool | Description |
 |------|-------------|
-| `rii_search` | Search for court decisions. `source` supports `BUND`, `BY`, `NW`, `NI`, `BB`, `HB`, `SN`, the jPortal state codes `BW`, `BE`, `HH`, `MV`, `RP`, `SL`, `ST`, `SH`, `TH`, `HE`, or `ALL` for a parallel cross-portal search. Note `BUND` is federal-only — state Arbeits-, Verwaltungs- and Oberlandesgerichte live in the state sources, so `ALL` is the right choice for a topic survey. With `ALL`, result slots are shared across the portals that matched and each portal's own hit total is reported. `page` pages every portal at once (BUND, HB and SN expose only their first page and say so); `collapse_duplicates` folds mass-litigation runs, naming what it folded. |
+| `rii_search` | Search for court decisions. `source` supports `NEURIS`, `OPENLEGALDATA`, `BUND`, `BY`, `NW`, `NI`, `BB`, `HB`, `SN`, the jPortal state codes `BW`, `BE`, `HH`, `MV`, `RP`, `SL`, `ST`, `SH`, `TH`, `HE`, or `ALL` for a parallel cross-portal search. Note `BUND` is federal-only — state Arbeits-, Verwaltungs- and Oberlandesgerichte live in the state sources, so `ALL` is the right choice for a topic survey. With `ALL`, result slots are shared across the portals that matched and each portal's own hit total is reported. `page` pages every portal at once (BUND, HB and SN expose only their first page and say so); `collapse_duplicates` folds mass-litigation runs, naming what it folded. |
 | `rii_get_decision` | Retrieve full text by doc ID. `part`: K (Kurztext) or L (Langtext, default) for BUND; optional `save_path` is supported for every source. For NRW, use the URL returned by `rii_search`; for jPortal, use its `doc_id`. |
 
 ### RIS Österreich
@@ -341,12 +341,24 @@ Documents are converted to pandoc-compatible Markdown:
 
 ## Additional sources and coverage
 
+With `ALL`, the server sends the query to each searchable portal for that tool.
+EMRK searches run locally after downloading the booklet. Results share the
+requested limit across matching sources. A missing row does not imply a portal
+has no hits. Select that source directly to narrow a search. A failed portal is
+listed separately, including timeouts and rate limits.
+
+Decision matches use federal document numbers, ECLIs or a matching court,
+docket and decision date. Legislation matches use document IDs within a portal
+or a shared URL, title and date across portals. Different editions and hits
+without sufficient identifying information can appear separately. Alternative
+locations retain their source and retrieval ID.
+
 ### NeuRIS (1 January 2027)
 
 Select `state: "NEURIS"` in `legis_search` (e.g. `Kakao`) and pass the
 versioned ELI to `legis_get` or `legis_toc` with that state. Use `source: "NEURIS"`
 in `rii_search` and `rii_get_decision` with the returned document number.
-The API is excluded from aggregate queries. GII and RII remain the defaults.
+Both aggregate searches include this API.
 Review the [reuse terms](https://docs.rechtsinformationen.bund.de/get-started/). The test interface needs no key. Its documentation
 describes a provisional API and a pending data licence. A BGB abbreviation
 probe returned no results. Empty results cannot establish absence from federal law.
@@ -377,7 +389,9 @@ poll interval, with no guaranteed upstream delivery cadence.
 Use `source: "OPENLEGALDATA"` for `rii_search` and `rii_get_decision`.
 Use `state: "OPENLEGALDATA"` for `legis_search` and `legis_get` to retrieve
 individual provisions. Pass the numeric ID from the matching search to the
-retrieval tool. Only explicit requests contact this API. Search and retrieval
+retrieval tool. Both `ALL` searches contact this API. Identical search pages are cached in memory
+for 15 minutes (up to 100 pages and 2 MiB per process). Rate limits are shared
+between collections. Select a single different source to avoid sending it a query. Search and retrieval
 use anonymous access and include ODbL attribution. No bulk import is performed. The
 [API guide](https://de.openlegaldata.io/pages/api/) lists 100 anonymous
 requests per day and 1,000 per hour with an account. Respect the

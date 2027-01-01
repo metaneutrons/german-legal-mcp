@@ -4,7 +4,7 @@ import { recordId, recordUrl, retrieve, search } from '../../../shared/clients/o
 import type { DecisionAdapter } from '../types.js';
 
 const hit = z.object({
-  id: recordId, court: z.string(), slug: z.string(), date: z.string().nullish(),
+  id: recordId, court: z.string().nullish(), ecli: z.string().nullish(), file_number: z.string().nullish(), slug: z.string(), date: z.string().nullish(),
   decision_type: z.string().nullish(), snippets: z.array(z.object({ text: z.string() })).nullish(),
 });
 
@@ -16,8 +16,10 @@ export class OpenLegalDataCases implements DecisionAdapter {
     return {
       totalHits: data.count,
       results: data.results.map(item => ({
-        id: String(item.id), title: [item.court, item.decision_type, item.slug].filter(Boolean).join(' · '),
-        subtitle: 'Open Legal Data · ODbL 1.0', date: item.date ?? '', court: item.court,
+        id: String(item.id), slug: item.slug, title: [item.court, item.decision_type, item.slug].filter(Boolean).join(' · '),
+        subtitle: 'Open Legal Data · ODbL 1.0', date: item.date ?? '', court: item.court ?? '',
+        ...(item.ecli ? { ecli: item.ecli } : {}),
+        ...(item.file_number ? { fileNumber: item.file_number } : {}),
         snippet: load(item.snippets?.[0]?.text ?? '').text(), url: recordUrl('cases', item.id),
       })),
     };

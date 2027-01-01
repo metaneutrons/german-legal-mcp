@@ -112,3 +112,42 @@ it('requires a bare BUND identifier and a destination for full_text', async () =
   await expect(provider().handleToolCall('legis_get', { state: 'BUND', id: 'bgb', full_text: true })).rejects.toThrow(/save_path/);
   await expect(provider().handleToolCall('legis_get', { state: 'BUND', id: 'bgb/1', full_text: true, save_path: '/tmp/test.md' })).rejects.toThrow(/bare law/);
 });
+
+it('accepts ALL for search only and shares result slots even with a failed source', async () => {
+  const search = vi.fn(async (source: string) => {
+    if (source === 'BW') throw new Error('upstream private detail');
+    if (source === 'BY') throw new Error('HTTP 429');
+    return [1, 2].map(n => ({
+      id: source + '-' + n, title: 'Same title', subtitle: '', date: '', url: 'https://example.org/' + source,
+    }));
+  });
+  const states = ['BUND', 'NEURIS', 'OPENLEGALDATA', 'EMRK', 'BW', 'BY'];
+  const p = new LegisProvider([{ states, search, get: vi.fn() }]);
+  const schema = (name: string) => p.getTools().find(tool => tool.name === name)!.inputSchema;
+  const args = { state: 'ALL', query: 'example', limit: 4 };
+  expect(schema('legis_search').safeParse(args).success).toBe(true);
+  for (const name of ['legis_get', 'legis_toc']) {
+    expect(schema(name).safeParse({ state: 'ALL', id: 'my-law' }).success).toBe(false);
+  }
+  const text = (await p.handleToolCall('legis_search', args)).content[0].text;
+  expect(search).toHaveBeenCalledTimes(states.length);
+  for (const state of states.slice(0, 4)) expect(text).toContain('State: ' + state);
+  expect(text).toContain('BW, BY (rate limited)');
+  expect(text).not.toContain('private detail');
+  expect(text).toContain('Found 4 results');
+  search.mockClear();
+  await p.handleToolCall('legis_search', { ...args, state: 'EMRK' });
+  expect(search).toHaveBeenCalledTimes(1);
+});
+
+it('preserves alternative IDs for a shared official URL without merging distinct articles in a booklet', async () => {
+  const p = new LegisProvider([{
+    states: ['BUND', 'NEURIS', 'EMRK'], get: vi.fn(),
+    search: async state => (state === 'EMRK' ? ['Art 1', 'Art 2'] : ['Law']).map(title => ({
+      title, id: state + title, subtitle: '', date: '', url: 'https://example.org/text',
+    })),
+  }]);
+  const text = (await p.handleToolCall('legis_search', { state: 'ALL', query: 'law' })).content[0].text;
+  expect(text).toContain('Found 3 results');
+  expect(text).toContain('Also available: NEURIS:NEURISLaw');
+});

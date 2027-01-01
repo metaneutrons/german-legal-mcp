@@ -53,7 +53,7 @@ describe.skipIf(!LIVE)('German case-law adapters against live sources', () => {
         providerId: 'de-case-law',
         sourceId: `de-case-law:${source}`,
         resourceType: 'case-law',
-        jurisdiction: source === 'BUND' ? 'DE' : `DE-${source}`,
+        jurisdiction: ['BUND', 'NEURIS', 'OPENLEGALDATA'].includes(source) ? 'DE' : `DE-${source}`,
         minimumContentLength: 80,
       });
       const { reference, document } = retrySources.has(source)

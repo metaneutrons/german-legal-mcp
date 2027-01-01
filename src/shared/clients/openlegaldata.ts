@@ -32,9 +32,42 @@ export function recordUrl(kind: Collection, id: number) {
   return `${origin}/api/${kind}/${id}/`;
 }
 
+// Share identical in-flight requests and cache validated search pages only.
+// A short TTL and byte budget bound both staleness and process memory.
+const pages = new Map<string, { expires: number; json: string }>();
+const pending = new Map<string, Promise<unknown>>();
+const budget = 2 * 1024 * 1024;
+let bytes = 0;
+
+function remove(key: string) {
+  const page = pages.get(key);
+  if (page) bytes -= Buffer.byteLength(page.json);
+  pages.delete(key);
+}
+
 export async function search<T>(kind: Collection, item: z.ZodType<T>, text: string, limit: number, page = 1) {
-  const data = await request(`${origin}/api/${kind}/search/`, { text, page, page_size: limit });
-  return z.object({ count: z.number(), results: z.array(item) }).parse(data);
+  const key = JSON.stringify([kind, text, page, limit]);
+  const schema = z.object({ count: z.number(), results: z.array(item) });
+  const cached = pages.get(key);
+  if (cached && cached.expires > Date.now()) return schema.parse(JSON.parse(cached.json));
+  remove(key);
+  const existing = pending.get(key);
+  if (existing) return schema.parse(await existing);
+  const task = request(`${origin}/api/${kind}/search/`, { text, page, page_size: limit });
+  pending.set(key, task);
+  try {
+    const data = schema.parse(await task);
+    const json = JSON.stringify(data);
+    const size = Buffer.byteLength(json);
+    if (size <= budget) {
+      while (pages.size >= 100 || bytes + size > budget) remove(pages.keys().next().value!);
+      pages.set(key, { expires: Date.now() + 15 * 60_000, json });
+      bytes += size;
+    }
+    return data;
+  } finally {
+    pending.delete(key);
+  }
 }
 
 export async function retrieve<T>(kind: Collection, id: string, schema: z.ZodType<T>) {
