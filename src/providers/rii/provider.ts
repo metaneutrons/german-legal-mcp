@@ -1,4 +1,4 @@
-import { alternatives, unavailable } from '../../shared/aggregate.js';
+import { alternatives, isPortalTimeout, unavailable } from '../../shared/aggregate.js';
 import axios from 'axios';
 import type { AxiosInstance } from 'axios';
 import type { Provider, ToolDefinition, ToolResult } from '../../shared/types.js';
@@ -89,12 +89,20 @@ export class RiiProvider implements Provider {
       include_snippets?: boolean;
       collapse_duplicates?: boolean;
     };
-    const batch = await this.client.searchDecisions(query, {
+    const primary = await this.client.searchDecisions(query, {
       sources: source === 'ALL' ? 'ALL' : [source],
       limit,
       limitPerSource: limit,
       page,
     });
+    const fallback = source === 'BUND' && isPortalTimeout(primary.failures[0]?.error)
+      && this.client.sources.includes('NEURIS');
+    const batch = fallback
+      ? await this.client.searchDecisions(query, { sources: ['NEURIS'], limit, page })
+      : primary;
+    if (fallback && batch.failures.length) {
+      throw new Error('BUND timed out and NEURIS was unavailable.', { cause: batch.failures[0]?.error });
+    }
 
     if ((source === "OPENLEGALDATA" || source === "NEURIS") && batch.failures[0]) {
       throw batch.failures[0].error;
@@ -135,6 +143,7 @@ export class RiiProvider implements Provider {
       const other = alternatives(hit);
       if (other) summary.push(hit.source + ':' + hit.id + ' also available: ' + other);
     }
+    if (fallback) summary.push('BUND timed out. NEURIS fallback (incomplete). Use source NEURIS for these IDs.');
     if (source === 'OPENLEGALDATA' || contributing.has('OPENLEGALDATA')) summary.push(attribution);
     if (source === 'NEURIS' || contributing.has('NEURIS')) summary.push('NeuRIS (test phase, incomplete coverage)');
     if (source === 'ALL') {
@@ -203,7 +212,14 @@ export class RiiProvider implements Provider {
       part?: string;
       section?: string;
     };
-    const decision = await this.client.getDecision(source, assertRiiDocumentId(source, doc_id), { part });
+    const id = assertRiiDocumentId(source, doc_id);
+    const decision = await this.client.getDecision(source, id, { part }).catch(async (error: unknown) => {
+      if (source !== 'BUND' || part !== 'L' || !isPortalTimeout(error) || !this.client.sources.includes('NEURIS')
+        || !/^(?:jb-)?[A-Z]{4}\d{9}$/.test(id)) throw error;
+      const number = id.replace(/^jb-/, '');
+      const other = await this.client.getDecision('NEURIS', number);
+      return { ...other, content: 'BUND timed out. NEURIS fallback for ' + number + '.\n\n' + other.content };
+    });
     validateConversion(decision.content, source);
     const markdown = [
       `# ${decision.title}`,

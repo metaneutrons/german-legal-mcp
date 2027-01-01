@@ -17,7 +17,7 @@ export const riiTools: ToolDefinition[] = [
   {
     name: 'rii_search',
     description:
-      'Search for court decisions. ALL includes OPENLEGALDATA (ODbL) and NEURIS (federal test API). Alternative source IDs and unavailable portals are reported. Default source "bund": federal courts (BVerfG, BGH, BVerwG, BFH, BAG, BSG, BPatG). ' +
+      'Search for court decisions. ALL includes OPENLEGALDATA (ODbL) and NEURIS (federal test API). BUND search falls back to NEURIS on timeout. Alternative source IDs and unavailable portals are reported. Default source "bund": federal courts (BVerfG, BGH, BVerwG, BFH, BAG, BSG, BPatG). ' +
       'Source "BY": Bavarian state courts. Sources "NW", "NI" and "BB" use the official NRW, NI-VORIS and Brandenburg decision databases. Sources BW, BE, HH, MV, RP, SL, ST, SH, TH, HE use the official jPortal state decision portals. ' +
       'Returns list of decisions with metadata and doc IDs for retrieval.',
     inputSchema: z.object({
@@ -35,7 +35,7 @@ export const riiTools: ToolDefinition[] = [
     description:
       'Retrieve full text of a court decision by doc ID. ' +
       'Returns decision in Markdown format with metadata (court, date, file number, ECLI). ' +
-      'Use OPENLEGALDATA for numeric case IDs. Use NEURIS for its document numbers. Use source "BY" for IDs from gesetze-bayern.de (format: Y-300-Z-...).',
+      'Use OPENLEGALDATA for numeric case IDs. Use NEURIS for its document numbers. On BUND timeout, full decisions may come from NEURIS under the identical document number. Use source "BY" for IDs from gesetze-bayern.de (format: Y-300-Z-...).',
     inputSchema: z.object({
       doc_id: providerIdSchema.describe('Document ID from search results (e.g., "jb-KORE704442026" for BUND, "Y-300-Z-GRURRS-B-2021-N-55699" for BY)'),
       part: z.enum(['K', 'L']).optional().default('L').describe('K = Kurztext (summary), L = Langtext (full text, default). Only for source "BUND".'),

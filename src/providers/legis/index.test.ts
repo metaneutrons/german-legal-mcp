@@ -151,3 +151,18 @@ it('preserves alternative IDs for a shared official URL without merging distinct
   expect(text).toContain('Found 3 results');
   expect(text).toContain('Also available: NEURIS:NEURISLaw');
 });
+
+it('labels federal full-text fallback and never redirects failed state searches or empty hits', async () => {
+  const timeout = Object.assign(new Error('connect ETIMEDOUT'), { code: 'ETIMEDOUT' });
+  const search = vi.fn(async (source: string, query: string) => {
+    if (query === 'none') return [];
+    if (source !== 'NEURIS') throw timeout;
+    return [{ title: 'Sample', subtitle: 'test', id: 'eli/test', date: '' }];
+  });
+  const p = new LegisProvider([{ states: ['BUND', 'NEURIS', 'BW'], search, get: vi.fn() }]);
+  const run = (state: string, query = 'law') => p.handleToolCall('legis_search', { query, state });
+  expect((await run('BUND')).content[0].text).toMatch(/BUND timed out.*incomplete[\s\S]*State: NEURIS/);
+  await expect(run('BW')).rejects.toBe(timeout);
+  expect((await run('BUND', 'none')).content[0].text).toContain('Found 0 results');
+  expect(search.mock.calls.map(call => call[0])).toEqual(['BUND', 'NEURIS', 'BW', 'BUND']);
+});

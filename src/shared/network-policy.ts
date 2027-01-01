@@ -5,6 +5,7 @@ import type {
   AxiosRequestConfig,
   AxiosResponse,
 } from 'axios';
+import { Agent } from 'node:https';
 import { isIP } from 'node:net';
 import {
   isBlockedAddress,
@@ -22,6 +23,30 @@ export {
   type HostResolver,
   type ResolvedAddress,
 } from './network-address-policy.js';
+
+// Bound connection setup independently of response inactivity. An unreachable
+// portal must not take the entire download timeout before trying another query.
+const PORTAL_CONNECT_MS = 5000;
+
+class PortalAgent extends Agent {
+  override createConnection(...args: Parameters<Agent['createConnection']>) {
+    const socket = super.createConnection(...args);
+    if (socket) {
+      const timer = setTimeout(() => {
+        socket.destroy(Object.assign(new Error('connect ETIMEDOUT (5s portal connection timeout)'), {
+          code: 'ETIMEDOUT',
+        }));
+      }, PORTAL_CONNECT_MS);
+      timer.unref();
+      const clear = () => clearTimeout(timer);
+      socket.once('secureConnect', clear);
+      socket.once('close', clear);
+    }
+    return socket;
+  }
+}
+
+const portalAgent = new PortalAgent({ keepAlive: true });
 
 const MAX_REDIRECTS = 5;
 const DEFAULT_TIMEOUT_MS = 30_000;
@@ -59,6 +84,8 @@ export interface NetworkRule {
  */
 export interface NetworkPolicy {
   readonly name: string;
+  /** Public portals with a separate TCP/TLS setup deadline. */
+  readonly portalConnectionDeadline?: boolean;
   readonly rules: readonly NetworkRule[];
   /** Cross-origin redirects are denied unless a flow explicitly opts in. */
   readonly allowCrossOriginRedirects?: boolean;
@@ -249,6 +276,13 @@ function boundedAxiosConfig(
   };
 }
 
+function configureConnection(config: AxiosRequestConfig, policy: NetworkPolicy): number {
+  const timeout = config.timeout ?? DEFAULT_TIMEOUT_MS;
+  if (!policy.portalConnectionDeadline) return timeout;
+  config.httpsAgent = portalAgent;
+  return Math.min(PORTAL_CONNECT_MS, timeout);
+}
+
 async function validateRequestUrl(
   rawUrl: string,
   policy: NetworkPolicy,
@@ -379,7 +413,7 @@ export async function safeAxiosGet<T>(
   config = boundedAxiosConfig(config);
   const resolveDns = options.resolveDns ?? isAxiosTransport(http);
   const resolver = options.resolver ?? systemHostResolver;
-  const resolutionTimeoutMs = config.timeout ?? DEFAULT_TIMEOUT_MS;
+  const resolutionTimeoutMs = configureConnection(config, policy);
   const limit = redirectLimit(config);
   let current = await validateRequestUrl(
     rawUrl,
@@ -449,7 +483,7 @@ export async function safeAxiosPost<T>(
   config = boundedAxiosConfig(config, requestCeiling);
   const resolveDns = options.resolveDns ?? isAxiosTransport(http);
   const resolver = options.resolver ?? systemHostResolver;
-  const resolutionTimeoutMs = config.timeout ?? DEFAULT_TIMEOUT_MS;
+  const resolutionTimeoutMs = configureConnection(config, policy);
   const limit = redirectLimit(config);
   let current = await validateRequestUrl(
     rawUrl,

@@ -151,3 +151,32 @@ describe('shared public portal request lane', () => {
     await expect(queue.run(['a'], async () => 'retried')).resolves.toBe('retried');
   });
 });
+
+it('paces independent states while BW is stalled and keeps its own calls serialized', async () => {
+  vi.resetModules();
+  mockPost.mockReset();
+  const { jportalDecisionSearch, jportalSearch } = await import('./jportal.js');
+  vi.useFakeTimers();
+  try {
+    let reject!: (error: Error) => void;
+    mockPost.mockImplementationOnce(() => new Promise((_resolve, fail) => { reject = fail; }));
+    mockSession();
+    mockPost.mockResolvedValueOnce({ data: { resultList: [], hits: 0 } } as never);
+    const stalled = jportalSearch('BW', 'A', 1);
+    const failed = expect(stalled).rejects.toThrow('offline');
+    const next = jportalDecisionSearch('BW', 'B', 1);
+    const healthy = jportalDecisionSearch('HH', 'C', 1);
+    await vi.advanceTimersByTimeAsync(149);
+    expect(mockPost).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    await expect(healthy).resolves.toMatchObject({ results: [] });
+    expect(mockPost).toHaveBeenCalledTimes(3);
+    mockSession();
+    mockPost.mockResolvedValueOnce({ data: { resultList: [], hits: 0 } } as never);
+    reject(new Error('offline'));
+    await failed;
+    await vi.advanceTimersByTimeAsync(150);
+    await expect(next).resolves.toMatchObject({ results: [] });
+    expect(mockPost).toHaveBeenCalledTimes(5);
+  } finally { vi.useRealTimers(); }
+});

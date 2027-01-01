@@ -68,7 +68,18 @@ const PORTALS: Record<string, JPortalConfig> = {
 
 export const JPORTAL_STATES = Object.keys(PORTALS);
 
-/** All public portals share one request lane, including case law and legislation. */
+// The BW host has its own endpoint. Keep a second lane so a stalled BW
+// connection cannot block all nine other states. Pace starts across both.
+class PortalPacer {
+  private next = 0;
+  async start() {
+    const now = Date.now();
+    const slot = Math.max(now, this.next);
+    this.next = slot + 150;
+    if (slot > now) await new Promise(resolve => setTimeout(resolve, slot - now));
+  }
+}
+
 export class PortalQueue {
   private tail = Promise.resolve();
   private next = 0;
@@ -76,7 +87,12 @@ export class PortalQueue {
   private readonly cache = new Map<string, { until: number; value: unknown }>();
   private generation = 0;
 
-  constructor(private readonly pause = 150, private readonly ttl = 30_000, private readonly capacity = 24) {}
+  constructor(
+    private readonly pause = 150,
+    private readonly ttl = 30_000,
+    private readonly capacity = 24,
+    private readonly pacer?: PortalPacer,
+  ) {}
 
   clear(): void {
     this.generation++;
@@ -96,6 +112,7 @@ export class PortalQueue {
       const delay = this.next - Date.now();
       if (delay > 0) await new Promise(resolve => setTimeout(resolve, delay));
       try {
+        if (this.pacer) await this.pacer.start();
         const result = await load();
         if (generation === this.generation && Buffer.byteLength(JSON.stringify(result)) <= 1_000_000) {
           if (this.cache.size >= this.capacity) this.cache.delete(this.cache.keys().next().value!);
@@ -116,7 +133,12 @@ export class PortalQueue {
   }
 }
 
-const queue = new PortalQueue();
+const pacer = new PortalPacer();
+const queue = new PortalQueue(150, 30_000, 20, pacer);
+const bwQueue = new PortalQueue(150, 30_000, 4, pacer);
+function lane(state: string) {
+  return state === 'BW' ? bwQueue : queue;
+}
 
 const sessions = new Map<string, JPortalSession>();
 
@@ -127,6 +149,7 @@ function baseUrl(domain: string): string {
 function jportalPolicy(domain: string): NetworkPolicy {
   return {
     name: `jportal ${domain}`,
+    portalConnectionDeadline: true,
     rules: [{
       hostname: domain,
       paths: [/^\/jportal\/wsrest\/recherche3\/(?:init|search|document)$/],
@@ -213,7 +236,7 @@ export async function jportalSearch(
   query: string,
   limit: number,
 ): Promise<JPortalSearchResult[]> {
-  return queue.run(['laws', state, query, limit], () => loadjportalSearch(state, query, limit));
+  return lane(state).run(['laws', state, query, limit], () => loadjportalSearch(state, query, limit));
 }
 
 async function loadjportalSearch(
@@ -306,7 +329,7 @@ export async function jportalDecisionSearch(
   limit: number,
   start = 1,
 ): Promise<JPortalDecisionPage> {
-  return queue.run(['cases', state, query, limit, start], () => loadjportalDecisionSearch(state, query, limit, start));
+  return lane(state).run(['cases', state, query, limit, start], () => loadjportalDecisionSearch(state, query, limit, start));
 }
 
 async function loadjportalDecisionSearch(
@@ -348,7 +371,7 @@ export async function jportalGetDocument(
   docId: string,
   docPart = 'S',
 ): Promise<JPortalDocument> {
-  return queue.run(['document', state, docId, docPart], () => loadjportalGetDocument(state, docId, docPart));
+  return lane(state).run(['document', state, docId, docPart], () => loadjportalGetDocument(state, docId, docPart));
 }
 
 async function loadjportalGetDocument(
@@ -383,11 +406,12 @@ async function loadjportalGetDocument(
 }
 
 export function invalidateSession(state: string): void {
-  queue.clear();
+  lane(state).clear();
   sessions.delete(state);
 }
 
 export function invalidateAllSessions(): void {
   queue.clear();
+  bwQueue.clear();
   sessions.clear();
 }

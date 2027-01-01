@@ -6,6 +6,7 @@ import {
 
 export const LEGIS_GII_POLICY: NetworkPolicy = {
   name: 'Legis GII',
+  portalConnectionDeadline: true,
   rules: [{
     hostname: 'www.gesetze-im-internet.de',
     paths: [

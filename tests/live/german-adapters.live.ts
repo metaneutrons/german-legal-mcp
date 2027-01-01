@@ -133,7 +133,11 @@ describe.skipIf(!LIVE)('German legislation adapters against live sources', () =>
   }));
 
   it('BUND: direct section retrieval and native law TOC', monitoredContract('de-legislation:BUND', async () => {
-    const hits = await legislation.searchLegislation('BGB', { sources: ['BUND'], limit: 1 });
+    const hits = await retryTransientUpstream('BUND legislation index', async () => {
+      const page = await legislation.searchLegislation('BGB', { sources: ['BUND'], limit: 1 });
+      if (page.failures[0]) throw page.failures[0].error;
+      return page;
+    });
     expect(hits.results[0]?.id).toBe('bgb');
     const sectionReference = federalReference('bgb/823', 'BGB § 823');
     const document = await retryTransientUpstream(
