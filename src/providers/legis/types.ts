@@ -1,5 +1,5 @@
 export const STATES = [
-  'BUND', 'BW', 'BY', 'BE', 'BB', 'HB', 'HH', 'HE', 'MV', 'NI', 'NW', 'RP', 'SL', 'SN', 'ST', 'SH', 'TH',
+  'BUND', 'EMRK', 'NEURIS', 'OPENLEGALDATA', 'BW', 'BY', 'BE', 'BB', 'HB', 'HH', 'HE', 'MV', 'NI', 'NW', 'RP', 'SL', 'SN', 'ST', 'SH', 'TH',
 ] as const;
 
 export type State = (typeof STATES)[number];

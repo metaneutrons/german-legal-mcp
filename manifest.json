@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "german-legal-mcp",
   "display_name": "German Legal MCP",
-  "version": "4.5.0",
+  "version": "4.6.0",
   "description": "German, Austrian and EU legal research: legislation, case law, parliamentary materials, preprints and standards — one MCP server; public sources need no subscription credentials.",
   "icon": "icon.png",
   "author": {
@@ -100,27 +100,27 @@
     },
     {
       "name": "legis_search",
-      "description": "Search German federal and state legislation by keyword. Returns results with IDs for retrieval via legis_get. Official abbreviations such as \"HKG\" or \"PolG\" are often more reliable than descriptive phrases. Covers all 16 Bundesländer. BUND searches the federal index by title and abbreviation only."
+      "description": "Search German federal and state legislation by keyword. Returns results with IDs for retrieval via legis_get. Official abbreviations such as \"HKG\" or \"PolG\" are often more reliable than descriptive phrases. Covers all 16 Bundesländer. Use EMRK for the Convention and protocols (unofficial German translation). Use OPENLEGALDATA for individual provisions (ODbL). Use NEURIS for federal full-text search (test phase, incomplete coverage). BUND searches the federal index by title and abbreviation only."
     },
     {
       "name": "legis_get",
-      "description": "Retrieve a specific law/norm from German federal or state legislation. BUND: id is \"law/section\" — law is the lowercase abbreviation (e.g. \"bgb\", \"gg\", \"stgb\"), section is just the number. An optional \"§\", \"Art.\", \"Paragraph\", or \"Para.\" prefix on the section is stripped automatically, so \"bgb/823\", \"bgb/§ 823\", and \"bgb/§823\" are equivalent; use whichever prefix matches the document type (§ for codes, Art. for the Grundgesetz). Not every law is hosted under its plain abbreviation on gesetze-im-internet.de — some reissued laws use a different URL slug. If this returns \"not found\", a subscription provider that resolves abbreviations through its own index may still find it. Länder: use the law ID from legis_search or the section ID from legis_toc. On jPortal a law ID returns the full edition."
+      "description": "Retrieve a specific law/norm from German federal or state legislation. BUND: id is \"law/section\" — law is the lowercase abbreviation (e.g. \"bgb\", \"gg\", \"stgb\"), section is just the number. An optional \"§\", \"Art.\", \"Paragraph\", or \"Para.\" prefix on the section is stripped automatically, so \"bgb/823\", \"bgb/§ 823\", and \"bgb/§823\" are equivalent; use whichever prefix matches the document type (§ for codes, Art. for the Grundgesetz). Not every law is hosted under its plain abbreviation on gesetze-im-internet.de — some reissued laws use a different URL slug. If this returns \"not found\", a subscription provider that resolves abbreviations through its own index may still find it. EMRK: use EMRK or P1, P4, P6, P7, P12, P13, P16, optionally followed by an article number (EMRK-6, P1-1). OPENLEGALDATA: pass the numeric law record ID. NEURIS: use the versioned ELI from search or a TOC ID. Länder: use the law ID from legis_search or the section ID from legis_toc. On jPortal a law ID returns the full edition."
     },
     {
       "name": "legis_toc",
-      "description": "Get table of contents for a law — compact list of section numbers and headings. Pass a listed section ID to legis_get for its text. On jPortal the outline is extracted from the full edition. BUND: id is just the law abbreviation (e.g., \"bgb\", \"stgb\"). Länder: id from legis_search results."
+      "description": "Get table of contents for a law — compact list of section numbers and headings. Pass a listed section ID to legis_get for its text. On jPortal the outline is extracted from the full edition. BUND: id is just the law abbreviation (e.g., \"bgb\", \"stgb\"). EMRK: use EMRK or a protocol ID such as P1. Länder: id from legis_search results."
     },
     {
       "name": "legis_states",
-      "description": "List all 17 available German jurisdictions (BUND + 16 Bundesländer) with their backends."
+      "description": "List legislation sources, including EMRK, NeuRIS and Open Legal Data."
     },
     {
       "name": "rii_search",
-      "description": "Search for court decisions. Default source \"bund\": federal courts (BVerfG, BGH, BVerwG, BFH, BAG, BSG, BPatG). Source \"BY\": Bavarian state courts. Sources \"NW\", \"NI\" and \"BB\" use the official NRW, NI-VORIS and Brandenburg decision databases. Sources BW, BE, HH, MV, RP, SL, ST, SH, TH, HE use the official jPortal state decision portals. Returns list of decisions with metadata and doc IDs for retrieval."
+      "description": "Search for court decisions. Select OPENLEGALDATA explicitly for Open Legal Data (ODbL, excluded from ALL). Select NEURIS explicitly for the federal test API (excluded from ALL). Default source \"bund\": federal courts (BVerfG, BGH, BVerwG, BFH, BAG, BSG, BPatG). Source \"BY\": Bavarian state courts. Sources \"NW\", \"NI\" and \"BB\" use the official NRW, NI-VORIS and Brandenburg decision databases. Sources BW, BE, HH, MV, RP, SL, ST, SH, TH, HE use the official jPortal state decision portals. Returns list of decisions with metadata and doc IDs for retrieval."
     },
     {
       "name": "rii_get_decision",
-      "description": "Retrieve full text of a court decision by doc ID. Returns decision in Markdown format with metadata (court, date, file number, ECLI). Use source \"BY\" for IDs from gesetze-bayern.de (format: Y-300-Z-...)."
+      "description": "Retrieve full text of a court decision by doc ID. Returns decision in Markdown format with metadata (court, date, file number, ECLI). Use OPENLEGALDATA for numeric case IDs. Use NEURIS for its document numbers. Use source \"BY\" for IDs from gesetze-bayern.de (format: Y-300-Z-...)."
     },
     {
       "name": "ris_search",

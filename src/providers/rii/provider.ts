@@ -2,6 +2,7 @@ import axios from 'axios';
 import type { AxiosInstance } from 'axios';
 import type { Provider, ToolDefinition, ToolResult } from '../../shared/types.js';
 import { rootLogger } from '../../shared/logger.js';
+import { attribution } from '../../shared/clients/openlegaldata.js';
 import { validateConversion } from '../../shared/converter.js';
 import { saveToFile } from '../../shared/save-to-file.js';
 import { extractSection } from '../../shared/extract-section.js';
@@ -94,6 +95,9 @@ export class RiiProvider implements Provider {
       page,
     });
 
+    if ((source === "OPENLEGALDATA" || source === "NEURIS") && batch.failures[0]) {
+      throw batch.failures[0].error;
+    }
     const clusters = collapse_duplicates ? clusterDecisions(batch.results) : [];
     const rows = collapse_duplicates
       ? clusters.map((cluster) => cluster.representative)
@@ -122,9 +126,11 @@ export class RiiProvider implements Provider {
         ? `${formatHitCount(rows.length, totalKnown)} (totals reported by ${counted.length} of ${contributing.size} matching portals)`
         : formatHitCount(rows.length),
     ];
+    if (source === 'OPENLEGALDATA') summary.push(attribution);
+    if (source === 'NEURIS') summary.push('NeuRIS (test phase, incomplete coverage)');
     if (source === 'ALL') {
       summary.push(
-        `${contributing.size} of ${this.client.sources.length} portals: `
+        `${contributing.size} of ${this.client.aggregateSources.length} portals: `
         + [...contributing]
           .map((id) => {
             const shown = perSource.get(id) ?? 0;

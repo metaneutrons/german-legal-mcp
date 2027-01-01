@@ -102,6 +102,7 @@ function assertBrandenburgId(id: string): string {
 }
 
 export function assertLegisDocumentId(state: string, id: string): string {
+  if (state === 'NEURIS') return id; // The adapter validates the full ELI before use.
   if (state === 'BUND') return assertBundId(id);
   if (state === 'BB') return assertBrandenburgId(id);
   if (state === 'HB' && /^https?:/i.test(id)) {

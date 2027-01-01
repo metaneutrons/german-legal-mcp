@@ -18,7 +18,7 @@ export const legisTools: ToolDefinition[] = [
       'Search German federal and state legislation by keyword. ' +
       'Returns results with IDs for retrieval via legis_get. ' +
       'Official abbreviations such as "HKG" or "PolG" are often more reliable than descriptive phrases. ' +
-      'Covers all 16 Bundesländer. BUND searches the federal index by title and abbreviation only.',
+      'Covers all 16 Bundesländer. Use EMRK for the Convention and protocols (unofficial German translation). Use OPENLEGALDATA for individual provisions (ODbL). Use NEURIS for federal full-text search (test phase, incomplete coverage). BUND searches the federal index by title and abbreviation only.',
     inputSchema: z.object({
       query: searchQuerySchema.describe('Search query (e.g., "Polizeigesetz", "Schulgesetz", "PolG")'),
       state: stateEnum.describe('Use BUND for federal law or a state code such as BW.'),
@@ -34,7 +34,7 @@ export const legisTools: ToolDefinition[] = [
       'use whichever prefix matches the document type (§ for codes, Art. for the Grundgesetz). ' +
       'Not every law is hosted under its plain abbreviation on gesetze-im-internet.de — some reissued laws use a different URL slug. ' +
       'If this returns "not found", a subscription provider that resolves abbreviations through its own index may still find it. ' +
-      'Länder: use the law ID from legis_search or the section ID from legis_toc. On jPortal a law ID returns the full edition.',
+      'EMRK: use EMRK or P1, P4, P6, P7, P12, P13, P16, optionally followed by an article number (EMRK-6, P1-1). OPENLEGALDATA: pass the numeric law record ID. NEURIS: use the versioned ELI from search or a TOC ID. Länder: use the law ID from legis_search or the section ID from legis_toc. On jPortal a law ID returns the full edition.',
     inputSchema: z.object({
       id: providerIdSchema.describe('Document ID. BUND: "law/section" (e.g., "bgb/823", "gg/Art. 1"). Länder: ID from legis_search.'),
       state: stateEnum.describe('Jurisdiction (e.g., "BUND", "BW", "NW")'),
@@ -48,7 +48,7 @@ export const legisTools: ToolDefinition[] = [
       'Get table of contents for a law — compact list of section numbers and headings. ' +
       'Pass a listed section ID to legis_get for its text. On jPortal the outline is extracted from the full edition. ' +
       'BUND: id is just the law abbreviation (e.g., "bgb", "stgb"). ' +
-      'Länder: id from legis_search results.',
+      'EMRK: use EMRK or a protocol ID such as P1. Länder: id from legis_search results.',
     inputSchema: z.object({
       id: providerIdSchema.describe('Law identifier. BUND: law abbreviation (e.g., "bgb"). Länder: ID from legis_search.'),
       state: stateEnum.describe('Jurisdiction (e.g., "BUND", "BW", "NW")'),
@@ -59,7 +59,7 @@ export const legisTools: ToolDefinition[] = [
   },
   {
     name: 'legis_states',
-    description: 'List all 17 available German jurisdictions (BUND + 16 Bundesländer) with their backends.',
+    description: 'List legislation sources, including EMRK, NeuRIS and Open Legal Data.',
     inputSchema: z.object({}),
   },
 ];
