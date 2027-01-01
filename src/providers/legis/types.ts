@@ -5,6 +5,8 @@ export const STATES = [
 export type State = (typeof STATES)[number];
 
 export interface SearchResult {
+  /** Direct section hits belonging to the parent law. */
+  sections?: { id: string; title: string }[];
   id: string;
   title: string;
   subtitle: string;
@@ -19,6 +21,8 @@ export interface LegisEntry {
 }
 
 export interface TocEntry {
+  /** Opaque identifier accepted by legis_get when the portal provides one. */
+  id?: string;
   depth: number;
   num: string;
   title: string;

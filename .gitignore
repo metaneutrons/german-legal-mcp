@@ -23,7 +23,8 @@ fnox.local.toml
 Thumbs.db
 
 # IDEs
-.vscode/
+.vscode/*
+!.vscode/launch.json
 .idea/
 *.swp
 *.swo

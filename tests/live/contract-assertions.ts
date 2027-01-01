@@ -1,3 +1,4 @@
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { expect } from 'vitest';
 import type {
   LegalDataProvider,
@@ -56,7 +57,44 @@ function isTransientNetworkError(error: unknown): boolean {
   // Never infer a timeout from words in the expected or received document text.
   const message = candidate.message;
   return (code !== undefined && TRANSIENT_NETWORK_CODES.has(code))
-    || /^(?:de-(?:case-law|legislation):[A-Z]+: )?(?:timeout of \d+ms exceeded|(?:connect |read |getaddrinfo )?(?:ECONNRESET|EAI_AGAIN|ENETUNREACH|ETIMEDOUT)\b)/u.test(message);
+    || /^(?:[a-z][a-z-]*(?::[a-zA-Z-]+)?: )?(?:timeout of \d+ms exceeded|(?:connect |read |getaddrinfo )?(?:ECONNRESET|EAI_AGAIN|ENETUNREACH|ETIMEDOUT)\b)/u.test(message);
+}
+
+export function liveFailure(error: unknown): string {
+  if (isTransientNetworkError(error)) return 'transport';
+  const candidate = error as { status?: number; response?: { status?: number } };
+  const message = error instanceof Error ? error.message : '';
+  const status = candidate?.status ?? candidate?.response?.status
+    ?? Number(message.match(/^(?:[a-z][a-z-]*(?::[a-zA-Z-]+)?: )?Request failed with status code (\d{3})\b/u)?.[1]);
+  if (!Number.isInteger(status) || status < 100 || status > 599) return 'content';
+  return REFUSAL_STATUSES.has(status) ? `refused-${status}` : `http-${status}`;
+}
+
+export function monitoredContract(source: string, run: () => Promise<void>) {
+  return async () => {
+    const location = process.env.GITHUB_ACTIONS === 'true' ? 'github' : 'local';
+    const dir = `build/live-contracts/${location}`;
+    mkdirSync(dir, { recursive: true });
+    const file = `${dir}/${source.replace(':', '-')}.json`;
+    const previous = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) as { lastSuccess?: string } : {};
+    let outcome = 'success';
+    try {
+      await run();
+    } catch (error) {
+      outcome = liveFailure(error);
+      throw error;
+    } finally {
+      const checkedAt = new Date().toISOString();
+      const lastSuccess = outcome === 'success' ? checkedAt : previous.lastSuccess ?? null;
+      const record = JSON.stringify({ source, location, checkedAt, outcome, lastSuccess });
+      writeFileSync(file, record);
+      console.info(`[live-outcome] ${record}`);
+      if (process.env.GITHUB_STEP_SUMMARY) {
+        appendFileSync(process.env.GITHUB_STEP_SUMMARY,
+          `- ${source} (${location}): **${outcome}** · last verified ${lastSuccess ?? 'unknown'}\n`);
+      }
+    }
+  };
 }
 
 /** Retry only transport failures; assertion and HTTP contract failures remain fatal. */

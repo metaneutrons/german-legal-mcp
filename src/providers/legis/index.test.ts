@@ -20,7 +20,7 @@ const flat: LegisAdapter = {
 
 // Adapter providing its own toc().
 const tocEntries: TocEntry[] = [
-  { depth: 0, num: '§ 1', title: 'Zweck' },
+  { id: 'section-1', depth: 0, num: '§ 1', title: 'Zweck' },
   { depth: 1, num: '', title: 'Unterpunkt' },
 ];
 const structured: LegisAdapter = {
@@ -86,6 +86,7 @@ describe('LegisProvider', () => {
     const res = await provider().handleToolCall('legis_toc', { id: 'x', state: 'YY' });
     expect(structured.toc).toHaveBeenCalledWith('YY', 'x');
     expect(res.content[0].text).toContain('§ 1 Zweck');
+    expect(res.content[0].text).toContain('ID: `section-1`');
     expect(res.content[0].text).toContain('**Unterpunkt**'); // num-less entry rendered bold
   });
 

@@ -205,7 +205,7 @@ export class LegislationClient implements
       reference: referenceOrSource,
       origin: result.origin,
       entries: result.entries.map((entry, index) => ({
-        id: entry.num || `heading-${index + 1}`,
+        id: entry.id || entry.num || `heading-${index + 1}`,
         title: entry.title || entry.num,
         ...(entry.num ? { label: entry.num } : {}),
         level: entry.depth,
