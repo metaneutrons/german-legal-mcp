@@ -62,6 +62,8 @@ export interface NetworkPolicy {
   readonly rules: readonly NetworkRule[];
   /** Cross-origin redirects are denied unless a flow explicitly opts in. */
   readonly allowCrossOriginRedirects?: boolean;
+  /** Exact, operation-specific URL for a reviewed identifier containing an encoded slash. */
+  readonly encodedIdentifierUrl?: string;
 }
 
 export interface SafeRequestOptions {
@@ -140,7 +142,7 @@ function ruleFor(url: URL, policy: NetworkPolicy): NetworkRule | undefined {
 
 /** Parse and synchronously enforce scheme, authority, origin and path rules. */
 export function assertUrlAllowed(rawUrl: string, policy: NetworkPolicy): URL {
-  rejectEncodedTraversal(rawUrl, policy.name);
+  rejectEncodedTraversal(rawUrl === policy.encodedIdentifierUrl ? rawUrl.replace('%2F', '/') : rawUrl, policy.name);
 
   let url: URL;
   try {

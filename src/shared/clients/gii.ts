@@ -24,6 +24,7 @@ const turndown = new TurndownService({
 export interface GiiResult {
   title: string;
   section: string;
+  verifiedShortText?: boolean;
   content: string;
   url: string;
   prev: string | null;
@@ -79,13 +80,20 @@ export async function giiGetLegislation(law: string, section: string): Promise<G
     const sectionLabel = $('.jnenbez').text().trim();
     const sectionTitle = $('.jnentitel').text().trim();
     const contentHtml = $('.jnhtml').html() || '';
-    const content = turndown.turndown(contentHtml);
+    const body = turndown.turndown(contentHtml);
+    const repeal = /^\(?weggefallen\)?$/i;
+    const repealed = sectionLabel && (repeal.test($('.jnhtml').text().trim())
+      || (!body.trim() && repeal.test(sectionTitle)));
+    const content = repealed ? `${sectionLabel} (weggefallen) — Diese Vorschrift ist weggefallen.` : body;
+    const verifiedShortText = Boolean(sectionLabel && lawTitle && $('.jnhtml p').length
+      && /^[\p{Lu}].+\s.+[.!?]$/u.test(body.trim()) && body.length < 20);
     const prevHref = $('a[href*="__"][title*="vorherigen"], a[href*="art_"][title*="vorherigen"]').first().attr('href');
     const nextHref = $('a[href*="__"][title*="nachfolgenden"], a[href*="art_"][title*="nachfolgenden"]').first().attr('href');
 
     return {
       title: `${lawTitle}\n${sectionLabel} ${sectionTitle}`,
       section: sectionLabel,
+      ...(verifiedShortText ? { verifiedShortText } : {}),
       content,
       url,
       prev: prevHref || null,

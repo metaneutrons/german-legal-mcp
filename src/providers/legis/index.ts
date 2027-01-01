@@ -9,6 +9,7 @@ import { readBooleanEnv } from '../../config.js';
 import { rootLogger } from '../../shared/logger.js';
 import { saveToFile } from '../../shared/save-to-file.js';
 import { validateConversion } from '../../shared/converter.js';
+import { exportFederalLaw } from './adapters/gii.js';
 import { JPORTAL_STATES } from '../../shared/clients/jportal.js';
 import { normalizeToolName } from '../../shared/tool-names.js';
 import { legisTools } from './tools/index.js';
@@ -85,8 +86,12 @@ export class LegisProvider implements Provider {
       state: string;
       save_path?: string;
     };
-    const entry = await this.client.getLegislation(state, assertLegisDocumentId(state, id));
-    validateConversion(entry.content, `Landesrecht ${state}`);
+    const documentId = assertLegisDocumentId(state, id);
+    if (args.full_text && (state !== 'BUND' || !save_path || id.includes('/'))) {
+      throw new Error('full_text requires BUND, a bare law ID and save_path.');
+    }
+    const entry = args.full_text ? await exportFederalLaw(documentId) : await this.client.getLegislation(state, documentId);
+    if (state !== 'BUND' || !entry.verifiedShortText) validateConversion(entry.content, `Landesrecht ${state}`);
     const markdown = `# ${entry.title}\n\n${entry.content}\n\n---\n**Source:** ${entry.url}`;
 
     if (save_path) {

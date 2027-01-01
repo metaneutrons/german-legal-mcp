@@ -3,6 +3,8 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 const { mockAxios } = vi.hoisted(() => ({ mockAxios: { get: vi.fn(), post: vi.fn() } }));
 vi.mock('axios', () => ({ default: mockAxios }));
 
+import { assertLegisDocumentId, LEGIS_BRANDENBURG_POLICY } from '../network-policy.js';
+import { assertUrlAllowed } from '../../../shared/network-policy.js';
 import { BrandenburgAdapter } from './brandenburg.js';
 
 beforeEach(() => { mockAxios.get.mockReset(); mockAxios.post.mockReset(); });
@@ -67,4 +69,17 @@ describe('BrandenburgAdapter', () => {
     expect(entry.content).toContain('Schutz');
     expect(entry.content).not.toContain('x');
   });
+});
+
+it('resolves the constitution from search and accepts the exact BRAVORS legacy route', async () => {
+  const adapter = new BrandenburgAdapter();
+  mockAxios.get.mockResolvedValue({ data: '<title>Verfassung des Landes Brandenburg</title><div class="reiterbox_innen_2">Artikel 1</div>' });
+  const [hit] = await adapter.search('BB', 'Verfassung des Landes Brandenburg', 1);
+  expect(hit?.id).toBe(assertLegisDocumentId('BB', '/de/gesetze-212792'));
+  expect((await adapter.get('BB', hit!.id)).content).toContain('Artikel 1');
+  expect(mockAxios.post).not.toHaveBeenCalled();
+  for (const id of ['de/gesetze-111111', 'de/../gesetze-212792', 'https://other.invalid/']) {
+    expect(() => assertLegisDocumentId('BB', id)).toThrow();
+    expect(() => assertUrlAllowed(`https://bravors.brandenburg.de/${id}`, LEGIS_BRANDENBURG_POLICY)).toThrow();
+  }
 });

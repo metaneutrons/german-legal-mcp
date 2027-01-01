@@ -288,15 +288,23 @@ export class FederalDecisionAdapter implements DecisionAdapter {
    * to exist for every id — a decision published today may not be in the
    * distribution yet.
    */
-  async get(_source: string, id: string, options: DecisionGetOptions = {}): Promise<DecisionEntry> {
+  async get(_source: string, input: string, options: DecisionGetOptions = {}): Promise<DecisionEntry> {
+    const id = /^[A-Z]{4}\d{9}$/.test(input) ? `jb-${input}` : input;
+    if (/^(?:jb-)?(?:KVRE|KORE|JURE|STRE|WBRE)\d*$/i.test(input) && !/^jb-[A-Z]{4}\d{9}$/.test(id)) {
+      throw new Error('Invalid BUND decision ID. Use the ID from rii_search, e.g. jb-KVRE390061001.');
+    }
     if (!options.part || options.part === 'L') {
       const fromArchive = await this.getFromArchive(id);
       if (fromArchive) return fromArchive;
     }
     const response = await safeAxiosGet<string>(this.http, BASE_URL, RII_FEDERAL_POLICY, {
+      validateStatus: status => status === 404 || (status >= 200 && status < 300),
       params: { 'doc.id': id, 'doc.part': options.part || 'L', showdoccase: '1', paramfromHL: 'true' },
       headers: { 'User-Agent': HTTP_USER_AGENT },
     });
+    if (response.status === 404 || /(?:Dokument nicht gefunden|Kein Dokument gefunden)/i.test(cheerio.load(response.data)('title, h1').text())) {
+      throw new Error(`Federal decision ${id} not found. Check the ID returned by rii_search.`);
+    }
     const d = this.converter.extractDecision(response.data);
     validateConversion(d.content, 'Rechtsprechung im Internet');
     return { title: d.title, content: d.content, url: `${BASE_URL}?doc.id=${id}`, court: d.court, date: d.date, fileNumber: d.fileNumber, ...(d.ecli ? { ecli: d.ecli } : {}) };

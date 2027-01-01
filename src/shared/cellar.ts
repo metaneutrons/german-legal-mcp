@@ -25,6 +25,7 @@ export const CELLAR_DOCUMENT_POLICY: NetworkPolicy = {
   rules: [{
     hostname: 'publications.europa.eu',
     paths: [
+      /^\/resource\/celex\/1\d{4}[EM]%2FTXT$/,
       /^\/resource\/celex\/[0-9][A-Z0-9()_-]{4,31}$/i,
       /^\/resource\/cellar\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.[0-9]{4}\.[0-9]{2}\/DOC_[0-9]{1,4}$/,
     ],
@@ -71,11 +72,15 @@ export async function fetchCellarText(
 ): Promise<CellarText> {
   const lang3 = CELLAR_LANGUAGES[language.toUpperCase()];
   if (!lang3) throw new Error(`Unsupported Cellar language: ${language}`);
-  const url = `${CELLAR_CELEX}/${celex.toUpperCase()}`;
+  const identifier = celex.toUpperCase();
+  const url = `${CELLAR_CELEX}/${encodeURIComponent(identifier)}`;
+  const policy = /^1\d{4}[EM]\/TXT$/.test(identifier)
+    ? { ...CELLAR_DOCUMENT_POLICY, encodedIdentifierUrl: url }
+    : CELLAR_DOCUMENT_POLICY;
   const response = await safeAxiosGet<string>(
     http,
     url,
-    CELLAR_DOCUMENT_POLICY,
+    policy,
     {
       headers: {
         // The Official Journal has XHTML since 2014; older acts exist only as HTML.

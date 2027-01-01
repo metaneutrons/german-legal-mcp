@@ -10,6 +10,7 @@ export const LEGIS_GII_POLICY: NetworkPolicy = {
     hostname: 'www.gesetze-im-internet.de',
     paths: [
       /^\/gii-toc\.xml$/,
+      /^\/[A-Za-z0-9][A-Za-z0-9._+-]{0,99}\/xml\.zip$/,
       /^\/[A-Za-z0-9._+-]+\/(?:index|__[A-Za-z0-9ÄÖÜäöüß._%+-]+)\.html$/,
     ],
   }],
@@ -32,6 +33,7 @@ export const LEGIS_BRANDENBURG_POLICY: NetworkPolicy = {
   rules: [{
     hostname: 'bravors.brandenburg.de',
     paths: [
+      '/de/gesetze-212792',
       /^\/de\/vorschriften_schnellsuche$/,
       /^\/de\/vorschriften_schnellsuche\/ergebnis$/,
       /^\/(?:gesetze|verordnungen|verwaltungsvorschriften)\/[A-Za-z0-9._~()%-]+(?:\/[A-Za-z0-9._~()%-]+)*$/,
@@ -92,6 +94,7 @@ function assertBundId(id: string): string {
 }
 
 function assertBrandenburgId(id: string): string {
+  if (id === '/de/gesetze-212792' || id === 'de/gesetze-212792') return 'de/gesetze-212792';
   if (!/^(?:gesetze|verordnungen|verwaltungsvorschriften)\/[A-Za-z0-9._~()%-]+(?:\/[A-Za-z0-9._~()%-]+)*$/.test(id)) {
     throw new Error('Brandenburg law id must be the relative id returned by legis_search.');
   }

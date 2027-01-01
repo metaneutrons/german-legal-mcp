@@ -62,12 +62,12 @@ describe('JPortalAdapter', () => {
     expect(entry.url).toBe('https://example.test/jlr-Foo');
   });
 
-  it('omits the metadata block when the head has no key/value rows', async () => {
+  it('reports unknown validity when dates are absent', async () => {
     jportalGetDocument.mockResolvedValue({
       head: '<table></table>', text: '<p>Body.</p>', title: 'T', permalink: 'u',
     });
     const entry = await new JPortalAdapter().get('RP', 'xNN00000000001');
-    expect(entry.content).not.toContain('---');
+    expect(entry.content).toContain('could not be established');
     expect(entry.content).toContain('Body');
   });
 
@@ -94,4 +94,36 @@ describe('JPortalAdapter', () => {
     await expect(new JPortalAdapter().get('HE', 'jlr-Foo')).rejects.toThrow(/no section anchors/);
     await expect(new JPortalAdapter().toc('HE', 'jlr-Foo')).rejects.toThrow(/no section anchors/);
   });
+});
+
+it.each([
+  ['01.01.2015', '31.12.2018', 'Historical version'],
+  ['2099-01-01', '', 'Future version'],
+  ['01.01.2015', '', 'could not be established'],
+  ['31.02.2015', '31.12.2099', 'could not be established'],
+  ['01.01.2015', '31.12.2099', ''],
+])('preserves the requested text for validity %s to %s', async (start, end, notice) => {
+  jportalGetDocument.mockResolvedValue({
+    head: `<table><tr><th>Gültig&nbsp;ab:</th><td>${start}</td></tr>
+      <tr><th>Gültig bis:</th><td>${end}</td></tr></table>
+      <a href="https://other.invalid/perma?j=Wrong">wrong</a><a href="/perma?j=GemO_HE_!_62">current</a>`,
+    text: '<p>Requested text</p>', title: '§ 62', permalink: 'https://example.test/perma?d=test',
+  });
+  const { content } = await new JPortalAdapter().get('HE', 'fooNN00000001');
+  expect(content).toContain('Requested text');
+  expect(content).toContain('https://example.test/perma?j=GemO_HE_!_62');
+  expect(content).not.toContain('Wrong');
+  if (notice) expect(content).toContain(notice);
+  else expect(content).not.toMatch(/^>/);
+});
+
+it('explains invalid section suffixes and missing provisions while preserving upstream failures', async () => {
+  const adapter = new JPortalAdapter();
+  await expect(adapter.get('HE', 'jlr-FooNN123')).rejects.toThrow(/legis_toc/);
+  expect(jportalGetDocument).not.toHaveBeenCalled();
+  jportalGetDocument.mockRejectedValueOnce({ response: { status: 404 } });
+  await expect(adapter.get('HE', 'jlr-FooNN00000001')).rejects.toThrow(/legis_toc with jlr-Foo/);
+  const failure = { response: { status: 500 } };
+  jportalGetDocument.mockRejectedValueOnce(failure);
+  await expect(adapter.get('HE', 'jlr-FooNN00000001')).rejects.toBe(failure);
 });

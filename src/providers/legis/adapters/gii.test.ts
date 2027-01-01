@@ -8,7 +8,7 @@ const { mockAxios, giiGetLegislation } = vi.hoisted(() => ({
 vi.mock('axios', () => ({ default: mockAxios }));
 vi.mock('../../../shared/clients/gii.js', () => ({ giiGetLegislation }));
 
-import { GiiAdapter } from './gii.js';
+import { GiiAdapter, renderFederalLaw } from './gii.js';
 
 beforeEach(() => {
   mockAxios.get.mockReset();
@@ -16,8 +16,17 @@ beforeEach(() => {
 });
 
 describe('GiiAdapter', () => {
-  it('does not support search', async () => {
-    await expect(new GiiAdapter().search('BUND', 'x', 10)).rejects.toThrow(/does not support search/i);
+  it('searches cached titles and qualified slugs and retrieves the result', async () => {
+    const adapter = new GiiAdapter();
+    const xml = '<item><title>Versicherungsvertrag Test</title><link>https://www.gesetze-im-internet.de/vvg_2008/xml.zip</link></item>';
+    mockAxios.get.mockResolvedValueOnce({ data: xml }).mockResolvedValue({ data: Buffer.from('<title>VVG</title>') });
+    const [hit] = await adapter.search('BUND', 'VVG', 1);
+    expect(hit?.id).toBe('vvg_2008');
+    expect(await adapter.search('BUND', 'Test Versicherung', 1)).toEqual([hit]);
+    expect(await adapter.search('BUND', 'no match', 10)).toEqual([]);
+    expect(mockAxios.get).toHaveBeenCalledTimes(1);
+    expect((await adapter.get('BUND', hit!.id)).title).toBe('VVG');
+    expect(await adapter.toc('BUND', hit!.id)).toEqual([]);
   });
 
   it('treats a known bare slug as the whole law rather than an error', async () => {
@@ -134,4 +143,24 @@ describe('GiiAdapter enumeration', () => {
     mockAxios.get.mockRejectedValue(new Error('ENOTFOUND'));
     await expect(new GiiAdapter().get('BUND', 'bgb')).rejects.toThrow(/law\/section/);
   });
+});
+
+it.each([
+  ['vvg/86', 'vvg_2008/86'], ['owig/46', 'owig_1968/46'], ['rpflg/3', 'rpflg_1969/3'],
+  ['abc/1', 'abc_1990/1", "abc_2000/1'], ['bgb/0', 'original'], ['unknown/9', 'original'],
+])('suggests only indexed alternatives for %s on a missing section', async (id, message) => {
+  giiGetLegislation.mockRejectedValue(new Error('original', { cause: { response: { status: 404 } } }));
+  mockAxios.get.mockResolvedValue({ data: ['vvg_2008', 'owig_1968', 'rpflg_1969', 'abc_1990', 'abc_2000', 'bgb', 'bgb_1900']
+    .map(slug => `<item><title>Law</title><link>https://www.gesetze-im-internet.de/${slug}/xml.zip</link></item>`).join('') });
+  await expect(new GiiAdapter().get('BUND', id)).rejects.toThrow(message);
+  expect(giiGetLegislation).toHaveBeenCalledTimes(1);
+});
+
+it('keeps provision order and paragraph breaks in a whole statute export', () => {
+  const xml = '<dokumente><norm><metadaten><langtitel>Testgesetz</langtitel></metadaten></norm>'
+    + [1, 2].map(n => `<norm><metadaten><enbez>§ ${n}</enbez></metadaten>
+      <textdaten><text><Content><P>Absatz eins</P><P>Absatz zwei</P></Content></text></textdaten></norm>`).join('')
+    + '</dokumente>';
+  expect(renderFederalLaw(Buffer.from(xml)).content).toMatch(/§ 1.*Absatz eins\nAbsatz zwei.*§ 2/s);
+  expect(() => renderFederalLaw(Buffer.from('<html/>'))).toThrow(/Missing/);
 });

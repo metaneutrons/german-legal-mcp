@@ -120,3 +120,24 @@ describe('FederalDecisionAdapter enumeration', () => {
     expect(get).toHaveBeenCalledTimes(1);
   });
 });
+
+it.each(['KVRE390061001', 'jb-KVRE390061001'])('normalizes %s exactly once before retrieval', async input => {
+  const html = await readFile(new URL('./fixtures/federal-decision.html', import.meta.url), 'utf8');
+  const get = vi.fn(async () => ({ data: html }));
+  const decision = await new FederalDecisionAdapter({ get }).get('BUND', input, { part: 'K' });
+  expect(decision.url).toContain('doc.id=jb-KVRE390061001');
+  expect(get).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+    params: expect.objectContaining({ 'doc.id': 'jb-KVRE390061001' }),
+  }));
+});
+
+it('separates invalid federal numbers, missing records and upstream failures', async () => {
+  const get = vi.fn().mockResolvedValueOnce({ data: '<title>Dokument nicht gefunden</title>' })
+    .mockRejectedValueOnce(new Error('timeout'));
+  const adapter = new FederalDecisionAdapter({ get });
+  const read = (id: string) => adapter.get('BUND', id, { part: 'K' });
+  await expect(read('KVRE123')).rejects.toThrow(/Invalid BUND/);
+  await expect(read('KVRE390061001')).rejects.toThrow(/not found/);
+  await expect(read('KVRE390061001')).rejects.toThrow(/timeout/);
+  expect(get).toHaveBeenCalledTimes(2);
+});

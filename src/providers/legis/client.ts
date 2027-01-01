@@ -97,7 +97,6 @@ export const GERMAN_LEGISLATION_CONFIGURATION: LegislationClientConfiguration = 
     if (normalized === 'DE') return 'BUND';
     return normalized.startsWith('DE-') ? normalized.slice(3) : undefined;
   },
-  isSearchableSource: (source) => source !== 'BUND',
   shutdown: invalidateAllSessions,
 };
 
