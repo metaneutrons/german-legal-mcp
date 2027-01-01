@@ -15,7 +15,7 @@ let session: BayernSession | null = null;
 async function getSession(): Promise<BayernSession> {
   if (session) return session;
   const res = await safeAxiosGet<string>(axios, BASE_URL, RII_BAYERN_POLICY, { timeout: 15000 });
-  const cookies = (res.headers['set-cookie'] || []).map((c: string) => c.split(';')[0]).join('; ');
+  const cookies = (res.headers['set-cookie'] || []).map((c) => c.split(';')[0]).join('; ');
   const $ = load(res.data);
   const token = $('input[name="__RequestVerificationToken"]').val() as string;
   session = { cookies, token };

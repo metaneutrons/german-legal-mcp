@@ -113,7 +113,7 @@ async function getSession(state: string): Promise<JPortalSession> {
 
   const setCookie = response.headers['set-cookie'];
   const jsessionId = setCookie
-    ?.find((c: string) => c.startsWith('JSESSIONID='))
+    ?.find((c) => c.startsWith('JSESSIONID='))
     ?.match(/JSESSIONID=([^;]+)/)?.[1];
 
   if (!jsessionId || !response.data.csrfToken) {
@@ -183,7 +183,7 @@ export async function jportalSearch(
     );
 
     const results: JPortalSearchResult[] = (response.data.resultList ?? []).map(
-      (r: Record<string, unknown>) => ({
+      (r) => ({
         docId: r.docId as string,
         title: ((r.titleList as string[]) || [])[0] || '',
         subtitle: ((r.subtitleList as string[]) || []).join(' | '),

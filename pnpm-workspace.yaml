@@ -22,3 +22,14 @@ overrides:
   source-map-js: 1.3.0
   tmp: 0.2.7
   undici: 8.14.1
+  domutils: 4.1.2
+  parse5: 8.1.1
+  ws: 8.23.4
+  node-forge: 1.7.0
+  'minimatch@11': 11.0.31
+  '@isaacs/nonrecursive-glob-match': 1.1.14
+
+# cheerio-select 2 and css-select 5 still consume the isTag re-export removed
+# in domutils 4. Ship this same parser tree to npm consumers via bundledDependencies.
+patchedDependencies:
+  domutils@4.1.2: patches/domutils@4.1.2.patch

@@ -13,7 +13,7 @@ export class SachsenAdapter implements LegisAdapter {
 
   async search(_state: string, query: string, limit: number): Promise<SearchResult[]> {
     const page = await safeAxiosGet<string>(axios, `${BASE}/vorschriftensuche`, LEGIS_SACHSEN_POLICY);
-    const cookies = page.headers['set-cookie']?.map((c: string) => c.split(';')[0]).join('; ');
+    const cookies = page.headers['set-cookie']?.map((c) => c.split(';')[0]).join('; ');
     const $ = load(page.data);
     const token = $('input[name=authenticity_token]').first().val();
 

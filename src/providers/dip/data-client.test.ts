@@ -66,7 +66,7 @@ describe('DipDataClient', () => {
 describe('DipDataClient enumeration', () => {
   function transport(pages: { documents: unknown[]; cursor?: string }[]) {
     const searchDrucksachen = vi.fn(async () => pages.shift() ?? { documents: [], cursor: undefined });
-    return { client: { searchDrucksachen } as never, searchDrucksachen };
+    return { client: { searchDrucksachen } as unknown as DipClient, searchDrucksachen };
   }
 
   const doc = (id: string) => ({

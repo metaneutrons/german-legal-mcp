@@ -10,6 +10,6 @@ export const EUL_SPARQL_POLICY: NetworkPolicy = {
 };
 
 /** Full texts come from Cellar; see shared/cellar.ts for why not eur-lex.europa.eu. */
-export const EUL_DOCUMENT_POLICY: NetworkPolicy = CELLAR_DOCUMENT_POLICY;
+export const EUL_DOCUMENT_POLICY = CELLAR_DOCUMENT_POLICY;
 
 export const CELEX_PATTERN = /^[0-9][A-Z0-9()_-]{4,31}$/i;

@@ -201,7 +201,7 @@ export class NautosClient {
       );
       return {
         count: data.count ?? 0,
-        items: (data.searchResultItems ?? []).map((r: Record<string, unknown>) => {
+        items: (data.searchResultItems ?? []).map((r) => {
           const titleEn = typeof r.titleEn === 'string' ? r.titleEn : undefined;
           return {
             acCode: r.id as string,

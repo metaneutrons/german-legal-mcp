@@ -77,7 +77,7 @@ export class SachsenDecisionAdapter implements DecisionAdapter {
     form.set('DV1_C33', 'Oberlandesgericht Dresden'); form.set('DV1_C34', ''); form.set('DV1_C35', ''); form.set('DV1_C36', ''); form.set('DV1_C37', query); form.set('DV1_C38', '-1'); form.set('DV1_C39', '-1'); form.set('DV1_C48', 'on');
     if (extra) { form.set(extra.name, extra.value); } else { form.set('DV1_C24', 'Suchen'); }
     const setCookie = initial.headers?.['set-cookie'];
-    const cookie = Array.isArray(setCookie) ? setCookie.map((value: string) => value.split(';', 1)[0]).join('; ') : undefined;
+    const cookie = Array.isArray(setCookie) ? setCookie.map((value) => value.split(';', 1)[0]).join('; ') : undefined;
     try {
       const response = await safeAxiosPost<string>(this.http, URL, form.toString(), RII_SACHSEN_POLICY, {
         timeout: SEARCH_TIMEOUT_MS,
