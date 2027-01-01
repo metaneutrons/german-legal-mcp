@@ -68,6 +68,8 @@ export interface LegalResourceReference {
   readonly decisionDate?: string;
   readonly publicationDate?: string;
   readonly provenance: LegalResourceProvenance;
+  /** Other retrieval IDs for the same search hit, each with its own source policy. */
+  readonly alternativeSources?: readonly LegalResourceProvenance[];
   readonly rights: LegalResourceRights;
 }
 

@@ -17,7 +17,7 @@ export const riiTools: ToolDefinition[] = [
   {
     name: 'rii_search',
     description:
-      'Search for court decisions. Select OPENLEGALDATA explicitly for Open Legal Data (ODbL, excluded from ALL). Select NEURIS explicitly for the federal test API (excluded from ALL). Default source "bund": federal courts (BVerfG, BGH, BVerwG, BFH, BAG, BSG, BPatG). ' +
+      'Search for court decisions. ALL includes OPENLEGALDATA (ODbL) and NEURIS (federal test API). Alternative source IDs and unavailable portals are reported. Default source "bund": federal courts (BVerfG, BGH, BVerwG, BFH, BAG, BSG, BPatG). ' +
       'Source "BY": Bavarian state courts. Sources "NW", "NI" and "BB" use the official NRW, NI-VORIS and Brandenburg decision databases. Sources BW, BE, HH, MV, RP, SL, ST, SH, TH, HE use the official jPortal state decision portals. ' +
       'Returns list of decisions with metadata and doc IDs for retrieval.',
     inputSchema: z.object({

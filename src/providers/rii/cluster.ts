@@ -70,7 +70,11 @@ export function clusterDecisions(
 
   const clusters: DecisionCluster[] = [];
   for (const members of groups.values()) {
-    if (members.length < MINIMUM_CLUSTER) {
+    // Multiple rulings in one proceeding can share a generic title.
+    // They are not parallel litigation and must stay addressable separately.
+    const dockets = members.flatMap(({ fileNumber }) =>
+      fileNumber ? [fileNumber.replace(/\s+/g, '').toLowerCase()] : []);
+    if (members.length < MINIMUM_CLUSTER || new Set(dockets).size < dockets.length) {
       for (const member of members) clusters.push({ representative: member, collapsed: [] });
       continue;
     }

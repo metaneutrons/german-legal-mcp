@@ -27,6 +27,8 @@ it('exposes article search, protocol outlines and attributed retrieval through M
   const provider = new LegisProvider([adapter]);
   const call = async (name: string, args: object) =>
     (await provider.handleToolCall(name, { state: 'EMRK', ...args })).content[0]?.text;
+  const aggregate = await new LegislationClient([adapter]).searchLegislation('Sample text', { sources: 'ALL', limit: 3 });
+  expect(aggregate.results.map(hit => hit.id)).toEqual(['EMRK-1', 'EMRK-2', 'EMRK-3']);
   const [results, toc, body] = await Promise.all([
     call('legis_search', { query: 'Art. 6' }),
     call('legis_toc', { id: 'P1' }),
@@ -42,10 +44,9 @@ it('exposes article search, protocol outlines and attributed retrieval through M
   expect(read).toHaveBeenCalledTimes(1);
 });
 
-it('avoids aggregate calls and rejects impossible IDs before downloading', async () => {
+it('rejects impossible IDs before downloading', async () => {
   const read = vi.fn(async () => sample);
   const client = new LegislationClient([new EmrkAdapter(read)]);
-  await client.searchLegislation('x');
   for (const id of ['P1-7', 'P2', 'EMRK-0', 'EMRK-6/7']) {
     await expect(client.getLegislation('EMRK', id)).rejects.toThrow(/Invalid/);
   }

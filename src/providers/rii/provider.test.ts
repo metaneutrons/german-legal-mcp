@@ -78,7 +78,8 @@ describe('RiiProvider', () => {
     expect(rows.map((row) => row.split('\t')[0])).toEqual(['BUND', 'NW']);
     // The unreachable portal is named rather than merely counted.
     expect(text).toContain('1 portal(s) unavailable: BY');
-    expect(text).toContain('2 of 4 portals: BUND 1 · NW 1');
+    expect(text).toContain('3 of 4 portals: BUND 1 · NW 1 · SH 0');
+    expect(text).toContain('BUND:same also available: SH:same');
 
     await expect(provider.handleToolCall('rii_get_decision', { doc_id: 'same', source: 'ALL' })).resolves.toMatchObject({ isError: true });
   });
@@ -183,4 +184,39 @@ describe('RiiProvider', () => {
     // is what the date tie-break would otherwise decide.
     expect(rows[header + 1]).toContain('labour');
   });
+});
+
+it('keeps alternate IDs but separates different dates and conflicting ECLIs', async () => {
+  const hit = { title: 'Decision', subtitle: '', court: 'BGH', fileNumber: 'I ZR 1/25', date: '2026-05-01' };
+  const search = vi.fn(async (source: string) => {
+    if (source === 'BUND') return [{ ...hit, date: '01.05.2026', id: 'jb-KORE123456789' }];
+    if (source === 'NEURIS') return [
+      { ...hit, id: 'KORE123456789', ecli: 'ECLI:DE:TEST:A', court: 'BGH Senat' },
+      { ...hit, id: 'KORE222222222', ecli: 'ECLI:DE:TEST:B' },
+      { ...hit, id: 'KORE333333333', date: '2026-05-02' },
+    ];
+    return [{ ...hit, id: '42', ecli: 'ecli:de:test:a' }];
+  });
+  const p = new RiiProvider(http(), new RiiConverter(), [{
+    sources: ['BUND', 'NEURIS', 'OPENLEGALDATA'], search, get: vi.fn(),
+  }]);
+  const text = (await p.handleToolCall('rii_search', { source: 'ALL', query: 'Decision' })).content[0].text;
+  expect(text).toContain('BUND:jb-KORE123456789 also available: NEURIS:KORE123456789, OPENLEGALDATA:42');
+  expect(text).toContain('ODbL');
+  expect(text).toContain('KORE222222222');
+  expect(text).toContain('KORE333333333');
+  expect(search).toHaveBeenCalledTimes(3);
+});
+
+it('keeps successful decisions and names rate-limited sources', async () => {
+  const p = new RiiProvider(http(), new RiiConverter(), [{
+    sources: ['BUND', 'OPENLEGALDATA'], get: vi.fn(),
+    search: async source => {
+      if (source === 'OPENLEGALDATA') throw new Error('Open Legal Data rate limit. Retry later.');
+      return [{ id: 'ok', title: 'Decision', subtitle: '', date: '' }];
+    },
+  }]);
+  const text = (await p.handleToolCall('rii_search', { source: 'ALL', query: 'Decision' })).content[0].text;
+  expect(text).toContain('OPENLEGALDATA (rate limited)');
+  expect(text).toContain('Decision');
 });

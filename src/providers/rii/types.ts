@@ -7,11 +7,14 @@ export interface DecisionSearchResult {
   court?: string;
   fileNumber?: string;
   ecli?: string;
+  /** Open Legal Data embeds the docket in the slug when search omits it. */
+  slug?: string;
   snippet?: string;
   url?: string;
 }
 
 export interface SourcedDecisionSearchResult extends DecisionSearchResult {
+  alternatives?: { source: string; id: string }[];
   source: string;
 }
 

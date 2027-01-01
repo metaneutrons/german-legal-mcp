@@ -1,3 +1,4 @@
+import { alternatives, unavailable } from '../../shared/aggregate.js';
 import axios from 'axios';
 import type { AxiosInstance } from 'axios';
 import type { Provider, ToolDefinition, ToolResult } from '../../shared/types.js';
@@ -121,13 +122,21 @@ export class RiiProvider implements Provider {
     // "6.296 matches, none shown" is exactly the cue to re-query that portal
     // on its own.
     const contributing = new Set([...perSource.keys(), ...Object.keys(totals)]);
+    for (const hit of batch.results) {
+      contributing.add(hit.source);
+      for (const location of hit.alternatives ?? []) contributing.add(location.source);
+    }
     const summary = [
       counted.length > 0
         ? `${formatHitCount(rows.length, totalKnown)} (totals reported by ${counted.length} of ${contributing.size} matching portals)`
         : formatHitCount(rows.length),
     ];
-    if (source === 'OPENLEGALDATA') summary.push(attribution);
-    if (source === 'NEURIS') summary.push('NeuRIS (test phase, incomplete coverage)');
+    for (const hit of batch.results) {
+      const other = alternatives(hit);
+      if (other) summary.push(hit.source + ':' + hit.id + ' also available: ' + other);
+    }
+    if (source === 'OPENLEGALDATA' || contributing.has('OPENLEGALDATA')) summary.push(attribution);
+    if (source === 'NEURIS' || contributing.has('NEURIS')) summary.push('NeuRIS (test phase, incomplete coverage)');
     if (source === 'ALL') {
       summary.push(
         `${contributing.size} of ${this.client.aggregateSources.length} portals: `
@@ -142,7 +151,7 @@ export class RiiProvider implements Provider {
     }
     if (batch.failures.length > 0) {
       summary.push(`${batch.failures.length} portal(s) unavailable: `
-        + batch.failures.map((failure) => failure.source).join(', '));
+        + batch.failures.map(unavailable).join(', '));
     }
     if (page > 1) summary.push(`Page ${page}.`);
     // A source that cannot page says so, rather than quietly re-serving page 1.

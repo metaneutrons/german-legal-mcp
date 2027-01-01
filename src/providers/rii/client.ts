@@ -1,3 +1,4 @@
+import { addLocation, allocateFairly } from '../../shared/aggregate.js';
 import axios from 'axios';
 import type { AxiosInstance } from 'axios';
 import type {
@@ -122,7 +123,7 @@ implements LegalDataProvider<CaseLawReference>, CorpusEnumerationCapability<Case
   }
 
   get aggregateSources(): readonly string[] {
-    return this.sources.filter(source => source !== 'NEURIS' && source !== 'OPENLEGALDATA');
+    return this.sources;
   }
 
   async searchDecisions(
@@ -163,36 +164,60 @@ implements LegalDataProvider<CaseLawReference>, CorpusEnumerationCapability<Case
       .toLocaleLowerCase(this.configuration.locale)
       .split(/\s+/)
       .filter((term) => term.length > 1);
-    const seen = new Set<string>();
-
-    const results = successful
-      .flatMap(({ value }) => value.results.map((result): SourcedDecisionSearchResult => ({
-        ...result,
-        source: value.source,
-      })))
-      .filter((result) => {
-        const key = (
-          result.ecli
-          || (result.court && result.fileNumber
-            ? `${result.court}|${result.fileNumber}`
-            : `${result.title}|${result.date}`)
-        ).toLocaleLowerCase(this.configuration.locale);
-        if (seen.has(key)) return false;
-        seen.add(key);
-        return true;
-      })
-      .sort((a, b) => {
-        const byScore = this.searchScore(b, queryTerms) - this.searchScore(a, queryTerms);
-        if (byScore !== 0) return byScore;
-        // searchScore only counts how many distinct query terms appear, so a
-        // single-term query scores every hit identically. Without a tie-break the
-        // stable sort then preserves adapter registration order, and the
-        // first-registered source takes every slot — the federal adapter returned
-        // all 25 of a 30-result "Schadensersatz" search that way, burying sixteen
-        // state portals that had matches. Recency is the defensible default for
-        // case law and is parsed by nearly every source.
-        return sortableDate(b.date).localeCompare(sortableDate(a.date));
-      });
+    const byId = new Map<string, SourcedDecisionSearchResult>();
+    const byEcli = new Map<string, SourcedDecisionSearchResult>();
+    const bySlug = new Map<string, SourcedDecisionSearchResult | null>();
+    const byDocket = new Map<string, SourcedDecisionSearchResult>();
+    const results: SourcedDecisionSearchResult[] = [];
+    // Index published docket numbers before checking Open Legal Data slugs.
+    const ordered = [...successful].sort((a, b) =>
+      Number(a.value.source === 'OPENLEGALDATA') - Number(b.value.source === 'OPENLEGALDATA'));
+    for (const { value } of ordered) {
+      for (const hit of value.results) {
+        const row = { ...hit, source: value.source };
+        const federal = (row.source === 'BUND' || row.source === 'NEURIS')
+          && /^(?:jb-)?[A-Z]{4}\d{9}$/.test(row.id);
+        const id = federal ? row.id.replace(/^jb-/, '') : JSON.stringify([row.source, row.id]);
+        const ecli = row.ecli?.trim().toUpperCase();
+        const date = sortableDate(row.date) || row.date.trim();
+        const court = row.court?.trim().toLowerCase();
+        const number = row.fileNumber?.replace(/\s+/g, '').toLowerCase();
+        const docket = court && number && date ? JSON.stringify([court, number, date]) : undefined;
+        // Compare an exact, unambiguous slug against a published docket.
+        // Never reconstruct a docket from a lossy slug or fetch extra records.
+        const slug = court && date && row.source === 'OPENLEGALDATA' && row.slug
+          && row.slug.startsWith(court + '-' + date + '-') ? row.slug : undefined;
+        const candidate = (docket && byDocket.get(docket)) || (slug && bySlug.get(slug));
+        const duplicate = byId.get(id) ?? (ecli ? byEcli.get(ecli) : undefined)
+          ?? (candidate && (!ecli || !candidate.ecli) ? candidate : undefined);
+        const primary = duplicate ?? row;
+        if (duplicate) {
+          addLocation(duplicate, row);
+          if (!duplicate.ecli && ecli) duplicate.ecli = ecli;
+        } else {
+          results.push(primary);
+        }
+        byId.set(id, primary);
+        if (ecli) byEcli.set(ecli, primary);
+        if (docket) byDocket.set(docket, primary);
+        if (court && date && row.fileNumber && /^[a-z0-9 ]+\d+\/\d{2}$/i.test(row.fileNumber)) {
+          const key = court + '-' + date + '-' + row.fileNumber.toLowerCase().replace(/\s+/g, '-').replace('/', '');
+          bySlug.set(key, bySlug.has(key) && bySlug.get(key) !== primary ? null : primary);
+        }
+      }
+    }
+    results.sort((a, b) => {
+      const byScore = this.searchScore(b, queryTerms) - this.searchScore(a, queryTerms);
+      if (byScore !== 0) return byScore;
+      // searchScore only counts how many distinct query terms appear, so a
+      // single-term query scores every hit identically. Without a tie-break the
+      // stable sort then preserves adapter registration order, and the
+      // first-registered source takes every slot — the federal adapter returned
+      // all 25 of a 30-result "Schadensersatz" search that way, burying sixteen
+      // state portals that had matches. Recency is the defensible default for
+      // case law and is parsed by nearly every source.
+      return sortableDate(b.date).localeCompare(sortableDate(a.date));
+    });
 
     return {
       results: allocateFairly(results, limit),
@@ -357,6 +382,13 @@ implements LegalDataProvider<CaseLawReference>, CorpusEnumerationCapability<Case
         providerDocumentId: result.id,
         ...(result.url ? { canonicalUrl: result.url } : {}),
       },
+      ...(result.alternatives?.length ? {
+        alternativeSources: result.alternatives.map(location => ({
+          providerId: this.configuration.providerId,
+          sourceId: this.sourceId(location.source),
+          providerDocumentId: location.id,
+        })),
+      } : {}),
       rights: result.source === 'OPENLEGALDATA'
         ? { ...this.configuration.rights, licence: 'ODbL-1.0', redistribution: 'share-alike' }
         : result.source === 'NEURIS'
@@ -428,42 +460,4 @@ function sortableDate(date: string): string {
   const german = date.match(/^(\d{2})\.(\d{2})\.(\d{4})$/);
   if (german) return `${german[3]}-${german[2]}-${german[1]}`;
   return /^\d{4}-\d{2}-\d{2}/.test(date) ? date.slice(0, 10) : '';
-}
-
-/**
- * Fill `limit` slots by taking from each source in turn, so a single prolific
- * source cannot consume the whole page.
- *
- * Ranking still decides the order *within* a source, and the interleave walks
- * sources in descending order of their best-ranked hit, so the top result overall
- * is preserved. Only the tail changes: instead of 25 federal decisions, a
- * consolidated search returns the strongest few from each portal that matched.
- */
-function allocateFairly(
-  ranked: readonly SourcedDecisionSearchResult[],
-  limit: number,
-): SourcedDecisionSearchResult[] {
-  const bySource = new Map<string, SourcedDecisionSearchResult[]>();
-  for (const result of ranked) {
-    const bucket = bySource.get(result.source);
-    if (bucket) bucket.push(result);
-    else bySource.set(result.source, [result]);
-  }
-
-  // Map iteration follows insertion order, which here is descending rank of each
-  // source's best hit — so round one emits the overall winner first.
-  const queues = [...bySource.values()];
-  const allocated: SourcedDecisionSearchResult[] = [];
-  for (let round = 0; allocated.length < limit; round++) {
-    let progressed = false;
-    for (const queue of queues) {
-      const next = queue[round];
-      if (next === undefined) continue;
-      allocated.push(next);
-      progressed = true;
-      if (allocated.length === limit) return allocated;
-    }
-    if (!progressed) break;
-  }
-  return allocated;
 }

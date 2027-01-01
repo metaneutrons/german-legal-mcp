@@ -13,10 +13,8 @@ const html = (path: string) => [{ encodingFormat: 'text/html', contentUrl: path 
 
 it('follows a versioned federal hit through its TOC to the selected provision', async () => {
   const client = new LegislationClient([new NeurisLegislation()]);
-  expect((await client.searchLegislation('x')).results).toEqual([]);
-  expect(get).not.toHaveBeenCalled();
   get.mockResolvedValueOnce({ data: { totalItems: 1, member: [{ item: law }] } });
-  const result = await client.searchLegislation('Test', { sources: ['NEURIS'] });
+  const result = await client.searchLegislation('Test', { sources: 'ALL' });
   expect(result.results[0]?.id).toBe(id);
   for (let n = 0; n < 2; n++) {
     get.mockResolvedValueOnce({ data: { ...law, encoding: html('/v1/legislation/' + id + '/law.html') } })
@@ -37,15 +35,13 @@ it('limits document retrieval to the matching edition and rejects arbitrary URLs
   expect(get).toHaveBeenCalledTimes(1);
 });
 
-it('keeps NeuRIS cases opt-in, pages from zero and follows the original number', async () => {
+it('includes NeuRIS cases in ALL, pages from zero and follows the original number', async () => {
   const client = new CaseLawClient([new NeurisDecisions()]);
-  await client.searchDecisions('x', { sources: 'ALL' });
-  expect(get).not.toHaveBeenCalled();
   const number = 'KORE617842026';
   get.mockResolvedValueOnce({ data: { totalItems: 2, member: [{ item: { documentNumber: number, courtName: 'BGH' } }] } })
     .mockResolvedValueOnce({ data: { dokumentNummer: number, encoding: html('/v1/rechtsprechung/' + number + '/doc.html') } })
     .mockResolvedValueOnce({ data: '<title>BGH</title><p>Decision text</p>' });
-  const result = await client.searchDecisions('x', { sources: ['NEURIS'], limit: 1, page: 2 });
+  const result = await client.searchDecisions('x', { sources: 'ALL', limit: 1, page: 2 });
   expect(get.mock.calls[0]?.[1].params.pageIndex).toBe(1);
   expect(result.results[0]?.id).toBe(number);
   expect((await client.getDecision('NEURIS', number)).content).toContain('Decision text');
